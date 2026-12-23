@@ -38,18 +38,48 @@ O último dado bom, marcado como `held`, com a idade. Na primeira visita sem nen
 
 O TypeScript só existe na compilação. A API pode mudar amanhã e o tipo continuaria dizendo que está tudo certo. O `valibot` confere o JSON na entrada (`http.ts`), e uma mudança vira um erro `schema` com o caminho do campo, em vez de um `undefined` no meio da cena. Os testes de mudança de schema estão em `tests/sources/adapters.test.ts`.
 
-## 9. Por que não há backend? Quando você colocaria um?
+## 9. Por que existe uma função no servidor, e só uma?
 
-Todas as fontes aceitam chamadas do navegador e nenhuma pede chave. Sem servidor não há custo nem mais uma peça para cair. A desvantagem é que cada visitante faz as próprias chamadas e tem o próprio breaker. Eu colocaria um proxy se uma fonte exigisse chave, se o volume chegasse perto dos limites (CityBikes: 300 por hora por endereço) ou para dividir cache e breaker entre todos.
+A maioria das fontes aceita chamadas do navegador (CORS), então o navegador fala direto com elas e não há custo. A Renfe e a AEMET não aceitam. Para elas existe `api/live.ts`, sem estado e sem chave.
 
-## 10. O que você mudaria ou o que é fraco aqui?
+O risco de um proxy é virar um proxy aberto, que qualquer um usa para chamar qualquer endereço (SSRF). Por isso quem chama só escolhe um nome entre quatro; a URL está fixa em `UPSTREAMS`. A função também filtra os trens da região, tem timeout, recusa outros métodos e responde com `s-maxage` e `stale-while-revalidate`, para a CDN dividir a mesma resposta entre todos. Os testes estão em `tests/api/live.test.ts`.
+
+Sem a função o site continua funcionando: os trens passam para o horário oficial, com a etiqueta "timetable".
+
+## 10. Por que não usar o Google Maps para os ônibus e trens?
+
+A API pede uma conta com faturamento, e não encontrei nada que mostre que ela entrega a posição dos veículos; ela serve para rotas e horários. As próprias operadoras publicam posições sem chave: a EMT no servidor de mapas da prefeitura e a Renfe no mapa dela e em GTFS-Realtime. O metro não publica posição, só horário.
+
+## 11. Como o ônibus anda pela rua, e não em linha reta?
+
+A posição chega como um ponto solto. `snap` (`src/domain/track.ts`) procura o ponto mais próximo no traçado da linha, e a partir daí o veículo é só um número: quantos metros já andou no traçado. Ida e volta passam pela mesma rua, a poucos metros uma da outra, então há dois candidatos. `BusFleet` (`src/domain/fleet.ts`) guarda os dois e decide quando vê para que lado o ônibus andou.
+
+Outro problema: a EMT muda o id de cada ônibus a cada resposta. O pareamento é feito por linha, trajeto, distância e tempo; um salto impossível para um ônibus vira outro ônibus.
+
+## 12. O que acontece entre uma posição e a próxima?
+
+`distanceAt` (`src/domain/transit.ts`) continua na última velocidade conhecida por no máximo 25 segundos e nunca passa da próxima parada. Depois o veículo espera. Com quatro minutos de silêncio ele some. É uma previsão curta, e o cartão mostra a idade da posição para ninguém achar que é exata.
+
+## 13. Qual é a pegadinha dos horários em GTFS?
+
+O dia de serviço não acaba à meia-noite: o trem das 00:30 aparece como 24:30 do dia anterior. `runsAt` (`src/domain/timetable.ts`) olha também o serviço de ontem. Feriados vêm no calendário. O fuso é sempre o de Madri, não o do visitante. E o calendário acaba: depois do último dia a fonte falha com o motivo `outdated`, em vez de mostrar trens errados.
+
+## 14. Como cabe a região inteira sem pesar?
+
+Há dois níveis. O arquivo base tem o contorno de tudo (cerca de 400 KB), com as cidades como blocos baixos unidos. Perto da câmera entram quadrados de 2 km com detalhe (`chooseChunks`, em `src/scene/chunks.ts`), e os que ficam longe saem da memória. As fachadas não são arquivos: o shader desenha janelas, varandas e lojas (`src/scene/buildings.ts`).
+
+Um bug que vale contar: as janelas tremiam. O shader calculava a posição ao longo da parede a partir da direção dela, e um erro mínimo na direção, multiplicado por quilômetros de distância da origem, virava metros. A solução foi gravar em cada vértice quantos metros ele está do começo do contorno (`measureWalls`, em `region-model.ts`).
+
+## 15. O que você mudaria ou o que é fraco aqui?
 
 - Se a fonte principal trava em vez de cair, a reserva demora até uns 20 segundos para entrar, porque antes há três timeouts de 6 segundos. A saída seria uma chamada paralela depois de um ou dois segundos ("hedged request"), com mais carga sobre serviços gratuitos.
 - A cena 3D e os componentes não têm teste automatizado. O que tem teste é a lógica: resiliência, adaptadores, domínio e o arquivo da cidade.
+- O mapa em vivo da Renfe e a camada da EMT são públicos, mas não achei os dois listados com termos de uso. Podem mudar sem aviso; por isso há reserva para os trens. Para os ônibus não há.
+- Só uma parte dos ônibus informa a posição. A tela mostra quantos.
 - O estado do tráfego vem sem horário. A tela diz isso, mas não dá para saber se o dado parou de atualizar.
 
 ## Vale saber também
 
-- **Desempenho da cena:** prédios em blocos grandes de geometria, árvores e bicicletas com instancing, sombra recalculada só quando a luz ou as colunas de bicicletas mudam, resolução que se adapta à velocidade da máquina (`src/scene/city-scene.ts`).
+- **Desempenho da cena:** um quadrado de 2 km é um único desenho, menos quadrados quando a câmera sobe, árvores e bicicletas com instancing, sombra recalculada só quando algo muda, resolução que se adapta à velocidade da máquina (`src/scene/city-scene.ts`).
 - **Posição do sol:** cálculo em `src/domain/sun.ts`, comparado com valores conhecidos em `tests/domain/sun.test.ts`.
 - **Dados que ficaram de fora:** a contagem de veículos por rua não mudou nenhuma vez em meia hora de medição, então uso os contadores individuais, que trazem horário (`src/sources/flow-city.ts`).

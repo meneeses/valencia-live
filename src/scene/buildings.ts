@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Int16BufferAttribute, Mesh, type MeshLambertMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Int16BufferAttribute, Mesh, type MeshLambertMaterial } from 'three';
 import { GABLED, HIPPED, MELTED, SHED } from './format.ts';
 import { litMaterial } from './materials.ts';
 import { METRES_PER_UNIT, type Buildings } from './region-model.ts';
@@ -19,6 +19,14 @@ export function createBuildings(model: Buildings, x: number, z: number): Mesh {
   return mesh;
 }
 
+/** The insides of the parapets only show from close by. Leaving them out saves a third of the drawing. */
+export function simplifyBuildings(far: boolean): void {
+  const side = far ? FrontSide : DoubleSide;
+  if (!shared || shared.side === side) return;
+  shared.side = side;
+  shared.needsUpdate = true;
+}
+
 /**
  * Facades, roofs and lit windows, all drawn by the shader from the direction of each surface:
  * no geometry, no textures, nothing to download. A long wall is cut into houses of different
@@ -28,7 +36,7 @@ const buildingMaterial = (): MeshLambertMaterial =>
   litMaterial(
     'building',
     // Parapets are seen from inside too.
-    { color: '#ffffff', side: DoubleSide },
+    { color: '#ffffff', side: DoubleSide, shadowSide: DoubleSide },
     {
       vertexHead: 'attribute vec4 traits; attribute float run; varying float vRun; varying vec3 vTraits; flat varying float vKind;',
       vertex: 'vTraits = vec3(traits.x / 255.0, traits.y / 255.0, traits.z); vKind = traits.w; vRun = run;',
@@ -99,6 +107,11 @@ const FACADE = /* glsl */ `
   glass *= 1.0 - 0.4 * smoothstep(0.66, 0.80, inCell.y) * fine;
   vec3 wall = mix(plaster, mix(plaster * vec3(0.42, 0.46, 0.55), glass, fine), pane * mix(0.62, 0.95, fine));
 
+  // What only shows from close by is skipped for the many walls that are far away.
+  float shopRow = street * step(8.0, height) * isHouse;
+  float trade = 0.0;
+  float front = 0.0;
+  if (fine > 0.0) {
   // Balconies: a slab, its shadow on the wall below, and the bars of a railing.
   float balcony = step(0.38, fract(house * 11.7)) * step(6.6, height) * (1.0 - street) * crown * isHouse * fine;
   float inside = smoothstep(low.x - 0.10, low.x - 0.06, inCell.x) * (1.0 - smoothstep(high.x + 0.06, high.x + 0.10, inCell.x));
@@ -111,11 +124,10 @@ const FACADE = /* glsl */ `
   wall = mix(wall, vec3(0.13, 0.15, 0.17), max(bars * 0.75, handrail) * balcony);
 
   // The ground floor belongs to the shops.
-  float shopRow = street * step(8.0, height) * isHouse;
   vec2 shop = vec2(run / 5.2, level / 3.7);
   vec2 inShop = fract(shop);
-  float trade = hash(vec2(floor(shop.x), plot));
-  float front = smoothstep(0.08, 0.10, inShop.x) * (1.0 - smoothstep(0.90, 0.92, inShop.x)) * step(inShop.y, 0.72);
+  trade = hash(vec2(floor(shop.x), plot));
+  front = smoothstep(0.08, 0.10, inShop.x) * (1.0 - smoothstep(0.90, 0.92, inShop.x)) * step(inShop.y, 0.72);
   vec3 window_ = trade < 0.3 ? vec3(0.52, 0.50, 0.46) : vec3(0.18, 0.22, 0.26);
   vec3 awning = trade < 0.5 ? vec3(0.12, 0.30, 0.55) : trade < 0.68 ? vec3(0.72, 0.18, 0.13) : trade < 0.84 ? vec3(0.13, 0.42, 0.33) : vec3(0.88, 0.60, 0.14);
   float canvas = step(0.42, trade) * step(0.60, inShop.y) * step(inShop.y, 0.80) * smoothstep(0.04, 0.05, inShop.x) * (1.0 - smoothstep(0.95, 0.96, inShop.x));
@@ -123,9 +135,12 @@ const FACADE = /* glsl */ `
   vec3 shops = mix(plaster * 0.86, window_, front);
   shops = mix(shops, awning, canvas);
   wall = mix(wall, mix(plaster * 0.74, shops, fine), shopRow * mix(0.7, 1.0, fine));
-
-  // A cornice under the roof line, and dirt and shade towards the ground.
+  // A cornice under the roof line.
   wall = mix(wall, plaster * 1.06, smoothstep(0.55, 0.35, height - level) * (1.0 - crown) * fine);
+  } else {
+    wall = mix(wall, plaster * 0.74, shopRow * 0.7);
+  }
+  // Dirt and shade towards the ground.
   if (vKind == SHED) wall = mix(vec3(0.80, 0.80, 0.78), vec3(0.62, 0.70, 0.76), step(0.6, seed)) * (0.93 + 0.07 * step(0.5, fract(run * 0.9)) * detail);
   wall *= mix(0.64, 1.0, smoothstep(0.0, 13.0, level));
 

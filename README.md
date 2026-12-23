@@ -2,25 +2,45 @@
 
 ![The model by day](docs/day.png)
 
-A 3D model of Valencia, in the browser, showing what the city is doing now: bikes per station, traffic, air, weather and parking, lit by the real position of the sun. Every data source has a plug you can pull, to watch the breaker open, the fallback take over and the page say how old its data is.
+A 3D model of Valencia and its metropolitan area, in the browser, showing what is going on now: buses and trains on their lines, bikes per station, traffic, air, weather and parking, lit by the real position of the sun. It reaches from Sagunto in the north to the Albufera in the south, and inland to Torrent, Paterna and Bétera. Every data source has a plug you can pull, to watch the breaker open, the fallback take over and the page say how old its data is.
 
-| By night | With two plugs pulled |
+| By night | Following a train |
 | --- | --- |
-| ![Night](docs/night.png) | ![Two sources unplugged](docs/unplugged.png) |
+| ![Night](docs/night.png) | ![A live commuter train](docs/train.png) |
+| **The whole region** | **With three plugs pulled** |
+| ![Region](docs/region.png) | ![Trains fall back to the timetable](docs/unplugged.png) |
+| **Sagunto and its castle** | **Catarroja, Albal and the south** |
+| ![Sagunto](docs/sagunto.png) | ![South](docs/south.png) |
 
 ## Run it
 
-Node 22.18 or newer. No keys, no accounts, no server.
+Node 22.18 or newer. No keys, no accounts.
 
 ```sh
 npm install
 npm run dev          # http://localhost:5303
 npm test             # unit tests, no network
 npm run check:live   # asks the real providers once and checks their answers
-npm run build        # static files in dist/
+npm run build        # static files in dist/, plus the function in api/
 ```
 
-`BASE_PATH=/valencia-live/ npm run build` builds for GitHub Pages; the default is `/`. `SITE_URL` sets the absolute address used by the social card. The workflow in `.github/workflows/ci.yml` tests and builds on every push, and publishes only when started by hand with the deploy box ticked.
+`BASE_PATH=/valencia-live/ npm run build` builds for GitHub Pages; the default is `/`. `VITE_LIVE_API` is the address of the train proxy, `/api/live` unless set; `none` builds for a host that only serves files. `SITE_URL` sets the absolute address used by the social card. The workflow in `.github/workflows/ci.yml` tests and builds on every push, and publishes only when started by hand with the deploy box ticked.
+
+### Where it can be published
+
+- **Vercel:** everything works. `dist/` is the site and `api/live.ts` becomes one function. No settings, no secrets.
+- **GitHub Pages or any file host:** build with `VITE_LIVE_API=none`. Trains then run from the timetable and are labelled so, and there are no weather warnings. The rest is the same.
+
+## What moves, and how sure we are
+
+| | Source | Shown as |
+| --- | --- | --- |
+| City buses | EMT, every bus that reports its position | Live. Usually some 25 buses, a small part of the fleet: the page says how many report |
+| Cercanías | Renfe's live map, else its open GTFS-Realtime feed, else the timetable | Live with delay, live without delay, or timetable |
+| Long distance | Renfe's live map | Live |
+| Metro and tram | Metrovalencia's official timetable | Timetable, always: see-through models, never called live |
+
+A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 25 seconds at most and never past the next stop, then it waits. After four minutes of silence it goes away. The published timetables end (metro: 30 June 2027, trains: 21 January 2027 in the files bundled here); after that day the source fails with that reason instead of inventing trains. `npm run transit:fetch && npm run transit:build` renews them.
 
 ## How it works
 
@@ -40,14 +60,21 @@ npm run build        # static files in dist/
 | --- | --- |
 | `src/resilience/` | Timeout, retry, circuit breaker, feeds, polling, the plugs. No framework, no knowledge of cities. |
 | `src/sources/` | One adapter per provider: URL, schema, mapping. `catalog.ts` lists them with their intervals. |
-| `src/domain/` | The normalised model, the one-line summary, the sun. |
-| `src/scene/` | The city in three.js. |
+| `src/domain/` | The normalised model, tracks and timetables, matching buses between answers, the one-line summary, the sun. |
+| `src/scene/` | The region in three.js: chunks, facades, landmarks, vehicles, light. |
+| `api/` | One stateless function that passes on the feeds a browser may not read. |
 | `src/ui/` | React components and copy in English and Spanish. |
-| `scripts/` | Builds the city file from map tiles, records fixtures, checks the live providers. |
+| `scripts/` | Builds the region from map tiles and the lines from GTFS, records fixtures, checks the live providers. |
 
 ## Decisions and trade-offs
 
-**The browser talks to the providers directly.** All of them allow it (CORS) and need no key, so the site is static files and costs nothing to host. The price: every visitor makes their own requests, there is no shared cache, and a provider that drops CORS breaks us. I would add a small proxy when a source needs a key, when traffic gets near a provider's limit (CityBikes allows 300 requests an hour per address, Open-Meteo 10,000 a day), or to share one breaker and one cache between all visitors.
+**The browser talks to the providers directly wherever they allow it.** That costs nothing to host. The price: every visitor makes their own requests, and a provider that drops CORS breaks us. Renfe and AEMET do not allow it, so they go through `api/live.ts`. That function knows four fixed addresses and never takes one from the caller, keeps only what lies in the region, answers within a deadline, and lets the hosting share each answer for a few seconds, so a thousand visitors cost Renfe one request.
+
+**No Google Maps.** Its transit data needs a billing account, and I found no sign that it exposes where vehicles are. The operators' own feeds do, without a key.
+
+**A timetable is not a position.** Nobody publishes where the metro is. The timetable fills that gap, but it looks different on the map, says "timetable" on its card, and has a mark of its own in the panel.
+
+**Buses are recognised by movement.** EMT gives every position a new id at each refresh. `BusFleet` pairs old and new positions by line, journey, distance and time, which also tells the direction, and with it the side of the street.
 
 **The breaker sits inside the retry.** It counts real attempts, and when it opens half way through a retry loop the loop ends. Failures that a retry cannot fix, such as a changed schema, open it at once.
 
@@ -59,11 +86,13 @@ npm run build        # static files in dist/
 
 **Provider timestamps are not taken on trust.** Parking lists 25 car parks and only 8 were still reporting when I checked, so records past a maximum age are dropped. The traffic state layer has no timestamp at all, and the interface says so. A per-street vehicle count layer was left out because it never changed in half an hour of watching; the individual counters are used instead.
 
-**The city is one file built ahead of time.** Map tiles become a binary of about 840 KB that a worker unpacks. No tile server is needed at run time, but new buildings need a rebuild (`npm run city:fetch`, then `city:build`).
+**The region is built ahead of time and loads in pieces.** An outline of everything (about 400 KB) comes first: coast, main roads, hills, and each town as merged low blocks. Squares of two kilometres replace it near the camera, 335 of them, 3 MB in all. The first visit downloads about 1.4 MB, some 1 MB of that before the first picture. New buildings need a rebuild (`npm run region:fetch`, then `region:build`).
+
+**Facades are drawn, not downloaded.** Windows, shutters, balconies, shops and roof tiles come from the shader, laid out along the outline of each building. That is why a town of 100,000 buildings fits in 3 MB, and why no facade is the real one.
 
 ## Tests
 
-Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, and the city file itself. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
+Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), tracks, the proxy, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
 
 ## Limits
 
@@ -71,8 +100,12 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 - The city says the traffic state is refreshed every three minutes. It gives no time for it, so the age shown is that of the answer.
 - Air stations publish hourly. The stand-in for air and weather is a model, not a measurement, and is labelled.
 - How many cars there are follows the counters. Where each one drives is invented, and they move three times faster than life.
-- Landmarks are simplified sketches. The trees are one in eight of the municipal inventory.
-- Buses and noise are left out: I found no live public feed for either.
+- Landmarks are simplified sketches from public dimensions; ships, cranes and planes are still decoration. The walls of the castle of Sagunto follow the relief, not a survey. The trees are one in eight of the municipal inventory.
+- Bikes, traffic and parking are city services and end at its limits. The page says so outside.
+- The EMT layer is on the city's public map server, but I did not find it listed in the open data catalogue. Renfe's live map has no published terms for reuse; the open GTFS-Realtime feed stands behind it. Either could go away.
+- Metrovalencia publishes straight lines between stations, so its trains, like Renfe's, are routed over the rails in OpenStreetMap. A few stretches at the edge of the map are still straight.
+- River and rain gauges (SAIH Júcar) are left out because the service rejects automated requests. Noise is left out: I found no live public feed.
+- Weather warnings are repeated from AEMET as a convenience. This is not an emergency service.
 
 ## Data and licences
 
@@ -82,8 +115,13 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 | Traffic, vehicle counts, parking, air, weather, trees | [Ajuntament de València](https://opendata.vlci.valencia.es) | CC BY 4.0 |
 | Valenbisi | JCDecaux, GBFS feed | Licence Ouverte |
 | Valenbisi, stand-in | [CityBikes](https://citybik.es) | No terms stated |
+| City buses | EMT València, on the [city's map server](https://geoportal.valencia.es) | Not listed in the catalogue, see limits |
+| Trains, timetable and live feed | [Renfe Data](https://data.renfe.com) | CC BY 4.0 |
+| Metro and tram timetable | [Metrovalencia (FGV)](https://www.metrovalencia.es), GTFS | Terms not verified |
+| Weather warnings | © [AEMET](https://www.aemet.es/es/nota_legal) | Reuse with attribution |
+| Hills | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM, EU-DEM, IGN) | Open, with attribution |
 | Air and weather, stand-in | [Open-Meteo](https://open-meteo.com), CAMS | CC BY 4.0, free for non-commercial use |
 
-`public/city.bin.gz` and `src/data/network.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
+`public/region/`, `public/transit/`, `src/data/tracks.json` and `src/data/network.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
 
 The code is MIT. Made by [João Meneses](https://devmeneses.com) ([GitHub](https://github.com/meneeses)).

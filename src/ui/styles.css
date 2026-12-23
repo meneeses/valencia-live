@@ -218,8 +218,8 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
   .layers small { display: none; }
 }
 
-/* Short laptop screens: keep the bottom row in one line. */
-@media (max-height: 700px) {
+/* Laptop screens: keep the bottom row in one line. The legends stay as tooltips. */
+@media (max-height: 950px), (max-width: 1599px) {
   .layers small, .light .note { display: none; }
 }
 
@@ -241,8 +241,10 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
   .card { width: auto; }
   .tools { gap: 4px; }
   .tools > * { flex: 1 1 100%; width: auto; }
-  .layers { justify-content: space-between; gap: 6px; padding: 5px 10px; font-size: 15px; }
-  .layers label { min-height: 34px; align-items: center; }
+  .layers { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 0 10px; padding: 3px 12px; font-size: 15px; }
+  .layers label { min-height: 32px; align-items: center; }
+  .sources-chip b { display: none; }
+  .outside { margin: 0; font-size: 14px; line-height: 1.2; }
   .light { flex: 1 1 58%; padding: 4px 12px; }
   .finder { flex: 1 1 28%; align-self: stretch; display: grid; }
   .finder input { width: 100%; min-width: 0; }

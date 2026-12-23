@@ -19,8 +19,8 @@ export function chooseChunks(chunks: readonly ChunkEntry[], chunkMetres: number,
   if (distance > DETAIL_BELOW) return [];
   const length = Math.hypot(target.x - eye.x, target.z - eye.z) || 1;
   const [aheadX, aheadZ] = [(target.x - eye.x) / length, (target.z - eye.z) / length];
-  const reach = Math.min(6_000, 1_800 + distance * 0.9);
-  const reachAhead = reach + Math.min(3_000, length * 0.6);
+  const reach = Math.min(4_000, 1_800 + distance * 0.7);
+  const reachAhead = reach + Math.min(2_000, length * 0.5);
 
   return chunks
     .map((chunk) => {

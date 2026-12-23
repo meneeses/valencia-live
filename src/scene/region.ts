@@ -1,6 +1,6 @@
 import { CircleGeometry, BufferAttribute, Group, Mesh, SphereGeometry, type WebGLRenderer } from 'three';
 import { Silhouette } from './bake.ts';
-import { createBuildings } from './buildings.ts';
+import { createBuildings, simplifyBuildings } from './buildings.ts';
 import { chooseChunks, chooseEvictions, type Eye } from './chunks.ts';
 import { LAND } from './format.ts';
 import { createGround } from './ground.ts';
@@ -50,7 +50,7 @@ export class Region {
   constructor(options: RegionOptions) {
     this.#options = options;
     const { base, lite } = options;
-    this.#limit = lite ? 9 : 24;
+    this.#limit = lite ? 7 : 16;
     this.trees = new Trees(lite);
     this.#shade = new Silhouette(2048, lite ? [1] : [1, 1.6]);
 
@@ -77,6 +77,7 @@ export class Region {
   /** Call on every frame. Says whether anything that casts a shadow has changed. */
   tick(seconds: number, eye: Eye, renderer: WebGLRenderer): boolean {
     this.#request(eye);
+    simplifyBuildings(eye.distance > 1_800);
     let moved = false;
     for (const chunk of this.#chunks.values()) {
       if (chunk.risen >= 1) continue;
@@ -120,9 +121,9 @@ export class Region {
 
   #request(eye: Eye): void {
     const { base } = this.#options;
-    const wanted = chooseChunks(base.chunks, base.chunkMetres, eye, this.#limit);
+    const wanted = chooseChunks(base.chunks, base.chunkMetres, eye, eye.distance > 3_500 ? Math.ceil(this.#limit * 0.75) : this.#limit);
     const keys = new Set(wanted.map(({ key }) => key));
-    for (const key of chooseEvictions(this.loadedKeys, keys, this.#limit + 8, (k) => this.#farness(k, eye))) this.#remove(key);
+    for (const key of chooseEvictions(this.loadedKeys, keys, this.#limit + 4, (k) => this.#farness(k, eye))) this.#remove(key);
 
     for (const { key } of wanted) {
       if (this.#pending.size >= PARALLEL_DOWNLOADS) break;

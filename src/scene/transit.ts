@@ -296,7 +296,7 @@ class Dots {
 
   start(cameraDistance: number): void {
     this.#count = 0;
-    this.#presence.value = Math.min(1, Math.max(0, (cameraDistance - 2_600) / 2_200));
+    this.#presence.value = Math.min(1, Math.max(0, (cameraDistance - 1_100) / 1_500));
   }
 
   add(x: number, z: number, color: Color, live: boolean, height: number): void {

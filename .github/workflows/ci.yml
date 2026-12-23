@@ -29,6 +29,8 @@ jobs:
         env:
           # Project pages live under the repository name.
           BASE_PATH: /${{ github.event.repository.name }}/
+          # Pages serves files only: without the function, trains follow the timetable.
+          VITE_LIVE_API: none
           SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'workflow_dispatch' && inputs.deploy
