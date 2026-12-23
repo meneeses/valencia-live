@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import ClipperLib from 'clipper-lib';
 import { PbfReader } from 'pbf';
-import { BOUNDS, ZOOM, project } from './city-config.mjs';
+import { BOUNDS, FAR_ZOOM, ZOOM, latToTile, lonToTile, project } from './city-config.mjs';
 
 const CACHE = '.cache/city';
 const UNITS_PER_METRE = 2;
@@ -23,10 +23,10 @@ const { Clipper, ClipperOffset, Paths, PolyTree, PolyType, ClipType, PolyFillTyp
 /** Tile pixels to clipper integers: 1/32 m, which keeps offsets of about a metre precise. */
 const CLIP_SCALE = 32;
 
-function tileProjector(x, y) {
-  const lon = (px) => ((x + px / EXTENT) / 2 ** ZOOM) * 360 - 180;
+function tileProjector(x, y, zoom = ZOOM) {
+  const lon = (px) => ((x + px / EXTENT) / 2 ** zoom) * 360 - 180;
   const lat = (py) => {
-    const n = Math.PI * (1 - (2 * (y + py / EXTENT)) / 2 ** ZOOM);
+    const n = Math.PI * (1 - (2 * (y + py / EXTENT)) / 2 ** zoom);
     return (Math.atan(Math.sinh(n)) * 180) / Math.PI;
   };
   return (point) => {
@@ -132,7 +132,7 @@ function toPolygons(paths, { tolerance, minArea, minHole }) {
 
 // ---- reading the tiles ------------------------------------------------------------------
 
-const LAYERS = { sea: [], water: [], green: [], farm: [], sand: [], pitch: [] };
+const LAYERS = { farSea: [], farWater: [], sea: [], farm: [], green: [], park: [], sand: [], pitch: [], water: [] };
 const ROAD_WIDTHS = { motorway: 18, trunk: 18, primary: 16, secondary: 13, tertiary: 10, minor: 6.5, busway: 6, pier: 7, rail: 4 };
 const ROAD_KINDS = Object.keys(ROAD_WIDTHS);
 const buildings = [];
@@ -143,11 +143,12 @@ function groundLayer(layer, { class: kind, subclass }) {
   if (layer === 'landuse') return kind === 'pitch' ? 'pitch' : null;
   if (kind === 'sand' || subclass === 'beach') return 'sand';
   if (kind === 'farmland') return 'farm';
+  if (subclass === 'park' || subclass === 'garden') return 'park';
   if (kind === 'grass' || kind === 'wood') return 'green';
   return null;
 }
 
-for (const file of readdirSync(CACHE).filter((name) => name.endsWith('.pbf'))) {
+for (const file of readdirSync(CACHE).filter((name) => name.startsWith(`${ZOOM}-`))) {
   const [, x, y] = file.replace('.pbf', '').split('-').map(Number);
   const tile = new VectorTile(new PbfReader(readFileSync(`${CACHE}/${file}`)));
   const toClip = tileProjector(x, y);
@@ -171,7 +172,7 @@ for (const file of readdirSync(CACHE).filter((name) => name.endsWith('.pbf'))) {
     }
   }
   for (const [key, rings] of Object.entries(ground)) {
-    const merged = toPolygons(union(rings), { tolerance: 1.5, minArea: key === 'green' ? 60 : 120, minHole: 80 });
+    const merged = toPolygons(union(rings), { tolerance: 1.5, minArea: key === 'park' || key === 'green' ? 60 : 120, minHole: 80 });
     LAYERS[key].push(...merged.map((polygon) => ({ polygon })));
   }
 
@@ -201,9 +202,44 @@ for (const file of readdirSync(CACHE).filter((name) => name.endsWith('.pbf'))) {
   }
 }
 
+// The coast outside the detailed tiles, with the detailed rectangle cut out of it.
+{
+  const corner = (x, y) => tileProjector(x, y)({ x: 0, y: 0 });
+  const nw = corner(lonToTile(BOUNDS.west), latToTile(BOUNDS.north));
+  const se = corner(lonToTile(BOUNDS.east) + 1, latToTile(BOUNDS.south) + 1);
+  const detailed = [nw, { X: se.X, Y: nw.Y }, se, { X: nw.X, Y: se.Y }];
+  for (const file of readdirSync(CACHE).filter((name) => name.startsWith(`${FAR_ZOOM}-`))) {
+    const [, x, y] = file.replace('.pbf', '').split('-').map(Number);
+    const layer = new VectorTile(new PbfReader(readFileSync(`${CACHE}/${file}`))).layers.water;
+    const toClip = tileProjector(x, y, FAR_ZOOM);
+    const box = [[-1, -1], [EXTENT + 1, -1], [EXTENT + 1, EXTENT + 1], [-1, EXTENT + 1]].map(([px, py]) =>
+      toClip({ x: px, y: py }),
+    );
+    for (let i = 0; i < (layer?.length ?? 0); i++) {
+      const feature = layer.feature(i);
+      const rings = clipTo(feature.loadGeometry().map((r) => r.map(toClip)), box);
+      const clipper = new Clipper();
+      clipper.AddPaths(rings, PolyType.ptSubject, true);
+      clipper.AddPath(detailed, PolyType.ptClip, true);
+      const outside = new Paths();
+      clipper.Execute(ClipType.ctDifference, outside, PolyFillType.pftEvenOdd, PolyFillType.pftNonZero);
+      const target = feature.properties.class === 'ocean' ? 'farSea' : 'farWater';
+      const polygons = toPolygons(outside, { tolerance: 12, minArea: 1_500_000, minHole: 20_000 });
+      LAYERS[target].push(...polygons.map((polygon) => ({ polygon })));
+    }
+  }
+}
+
 const inside = (p) =>
   p.X / CLIP_SCALE > minX && p.X / CLIP_SCALE < maxX && p.Y / CLIP_SCALE > minZ && p.Y / CLIP_SCALE < maxZ;
-const kept = buildings.filter(({ polygon }) => inside(polygon[0][0]));
+// Hand-modelled in src/scene/landmarks.ts: the arts and sciences complex, by centre and reach.
+const MODELLED = [[907, 1015, 75], [1085, 1165, 50], [1098, 1315, 45], [1291, 1251, 95], [1444, 1474, 45]];
+const isModelled = (ring) => {
+  const x = ring.reduce((sum, p) => sum + p.X, 0) / ring.length / CLIP_SCALE;
+  const z = ring.reduce((sum, p) => sum + p.Y, 0) / ring.length / CLIP_SCALE;
+  return MODELLED.some(([cx, cz, reach]) => Math.hypot(x - cx, z - cz) < reach);
+};
+const kept = buildings.filter(({ polygon }) => inside(polygon[0][0]) && !isModelled(polygon[0]));
 
 const TREE_HEIGHTS = { '0/4': 0, '4/8': 1, '8/12': 2, '8 - 12m': 2, '4 - 8m': 1, '>12': 3 };
 const TREE_GROUPS = { Palmacea: 1, Conifera: 2 };

@@ -1,7 +1,7 @@
 // One-off download of the raw material for the city model into .cache/ (git-ignored).
 // Sequential and cached on purpose: these are free public services.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { BOUNDS, ZOOM, latToTile, lonToTile } from './city-config.mjs';
+import { BOUNDS, FAR_ZOOM, ORIGIN, ZOOM, latToTile, lonToTile } from './city-config.mjs';
 
 const CACHE = '.cache/city';
 mkdirSync(CACHE, { recursive: true });
@@ -20,6 +20,15 @@ for (let x = lonToTile(BOUNDS.west); x <= lonToTile(BOUNDS.east); x++) {
   for (let y = latToTile(BOUNDS.north); y <= latToTile(BOUNDS.south); y++) {
     const url = tiles[0].replace('{z}', ZOOM).replace('{x}', x).replace('{y}', y);
     await save(url, `${CACHE}/${ZOOM}-${x}-${y}.pbf`);
+  }
+}
+
+for (let dx = -1; dx <= 1; dx++) {
+  for (let dy = -1; dy <= 1; dy++) {
+    const x = lonToTile(ORIGIN.lon, FAR_ZOOM) + dx;
+    const y = latToTile(ORIGIN.lat, FAR_ZOOM) + dy;
+    const url = tiles[0].replace('{z}', FAR_ZOOM).replace('{x}', x).replace('{y}', y);
+    await save(url, `${CACHE}/${FAR_ZOOM}-${x}-${y}.pbf`);
   }
 }
 
