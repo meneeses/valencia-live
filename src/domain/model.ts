@@ -1,3 +1,5 @@
+import type { Vehicle } from './transit.ts';
+
 /**
  * The city in our own words. Adapters translate every provider into these types, and nothing
  * outside src/sources knows what a provider's payload looks like.
@@ -60,6 +62,17 @@ export interface CarPark extends Place {
   freeSpaces: number;
 }
 
+export type WarningLevel = 'yellow' | 'orange' | 'red';
+
+/** An official weather warning. The words are the agency's own, in Spanish. */
+export interface Warning {
+  level: WarningLevel;
+  phenomenon: string;
+  zone: string;
+  from: number;
+  to: number;
+}
+
 export interface CityData {
   bikes: BikeStation[];
   traffic: TrafficSegment[];
@@ -67,7 +80,14 @@ export interface CityData {
   air: AirReading[];
   weather: Weather;
   parking: CarPark[];
+  buses: Vehicle[];
+  trains: Vehicle[];
+  longDistance: Vehicle[];
+  metro: Vehicle[];
+  warnings: Warning[];
 }
 
 export type FeedId = keyof CityData;
-export const FEED_IDS: readonly FeedId[] = ['bikes', 'traffic', 'flow', 'air', 'weather', 'parking'];
+export const FEED_IDS: readonly FeedId[] = [
+  'buses', 'trains', 'longDistance', 'metro', 'bikes', 'traffic', 'flow', 'parking', 'air', 'weather', 'warnings',
+];

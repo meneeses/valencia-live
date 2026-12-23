@@ -1,7 +1,7 @@
 // The shape of the road stretches the city reports on. It never changes, so it ships with the
 // app and the live requests ask for three small columns instead of 450 KB of coordinates.
 import { writeFileSync } from 'node:fs';
-import { project } from './city-config.mjs';
+import { project } from './region-config.mjs';
 
 const layer = async (id, field) => {
   const url =

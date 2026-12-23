@@ -12,10 +12,23 @@ let last: CityState | null = null;
 
 /** One object for all feeds, replaced only when one of them has changed. */
 function readAll(): CityState {
-  const { bikes, traffic, flow, air, weather, parking } = city.feeds;
+  const { feeds } = city;
   if (last && FEED_IDS.every((id) => last![id] === city.feeds[id].state)) return last;
-  last = { bikes: bikes.state, traffic: traffic.state, flow: flow.state, air: air.state, weather: weather.state, parking: parking.state };
-  return last;
+  const next: CityState = {
+    bikes: feeds.bikes.state,
+    traffic: feeds.traffic.state,
+    flow: feeds.flow.state,
+    air: feeds.air.state,
+    weather: feeds.weather.state,
+    parking: feeds.parking.state,
+    buses: feeds.buses.state,
+    trains: feeds.trains.state,
+    longDistance: feeds.longDistance.state,
+    metro: feeds.metro.state,
+    warnings: feeds.warnings.state,
+  };
+  last = next;
+  return next;
 }
 
 export const useCity = (): CityState => useSyncExternalStore(subscribeAll, readAll);

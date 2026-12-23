@@ -1,0 +1,194 @@
+{
+ "capturedAt": "2026-12-23T17:38:43.759Z",
+ "answers": {
+  "https://geoportal.valencia.es/server/rest/services/EMT/Seguimiento_EMT/MapServer/384/query?where=1%3D1&outFields=linea%2Ctrayecto%2Cfecha&outSR=4326&geometryPrecision=6&f=json": {
+   "displayFieldName": "linea",
+   "fieldAliases": {
+    "linea": "Linea",
+    "trayecto": "Trayecto",
+    "fecha": "Actualizado"
+   },
+   "geometryType": "esriGeometryPoint",
+   "spatialReference": {
+    "wkid": 4326,
+    "latestWkid": 4326
+   },
+   "fields": [
+    {
+     "name": "linea",
+     "type": "esriFieldTypeString",
+     "alias": "Linea",
+     "length": 30
+    },
+    {
+     "name": "trayecto",
+     "type": "esriFieldTypeString",
+     "alias": "Trayecto",
+     "length": 50
+    },
+    {
+     "name": "fecha",
+     "type": "esriFieldTypeDate",
+     "alias": "Actualizado",
+     "length": 8
+    }
+   ],
+   "features": [
+    {
+     "attributes": {
+      "linea": "32",
+      "trayecto": "Pass. Marítim - Pl. Ajuntament",
+      "fecha": 1798047506000
+     },
+     "geometry": {
+      "x": -0.353484,
+      "y": 39.471327
+     }
+    },
+    {
+     "attributes": {
+      "linea": "18",
+      "trayecto": "Hosp. Dr.Peset - Universitats",
+      "fecha": 1798047503000
+     },
+     "geometry": {
+      "x": -0.349911,
+      "y": 39.480011
+     }
+    },
+    {
+     "attributes": {
+      "linea": "13",
+      "trayecto": "Pta.de la Mar - Fta. S.Lluís",
+      "fecha": 1798047518000
+     },
+     "geometry": {
+      "x": -0.36471,
+      "y": 39.46924
+     }
+    },
+    {
+     "attributes": {
+      "linea": "23",
+      "trayecto": "Pta.de la Mar - Forn d'Alcedo",
+      "fecha": 1798047505000
+     },
+     "geometry": {
+      "x": -0.367648,
+      "y": 39.471766
+     }
+    },
+    {
+     "attributes": {
+      "linea": "26",
+      "trayecto": "Moncada - Poeta Querol",
+      "fecha": 1798047514000
+     },
+     "geometry": {
+      "x": -0.37934,
+      "y": 39.491624
+     }
+    },
+    {
+     "attributes": {
+      "linea": "C2",
+      "trayecto": "Pl. Espanya - Blasco Ibáñez",
+      "fecha": 1798047501000
+     },
+     "geometry": {
+      "x": -0.3861,
+      "y": 39.472264
+     }
+    },
+    {
+     "attributes": {
+      "linea": "35",
+      "trayecto": "Est. Nord-Ctat.Art i C./Aiora",
+      "fecha": 1798047510000
+     },
+     "geometry": {
+      "x": -0.347085,
+      "y": 39.455885
+     }
+    },
+    {
+     "attributes": {
+      "linea": "23",
+      "trayecto": "Pta.de la Mar - Forn d'Alcedo",
+      "fecha": 1798047511000
+     },
+     "geometry": {
+      "x": -0.340675,
+      "y": 39.425838
+     }
+    },
+    {
+     "attributes": {
+      "linea": "94",
+      "trayecto": "Campanar - Av. França",
+      "fecha": 1798047505000
+     },
+     "geometry": {
+      "x": -0.343641,
+      "y": 39.458752
+     }
+    },
+    {
+     "attributes": {
+      "linea": "35",
+      "trayecto": "Est. Nord-Ctat.Art i C./Aiora",
+      "fecha": 1798047493000
+     },
+     "geometry": {
+      "x": -0.36364,
+      "y": 39.456946
+     }
+    },
+    {
+     "attributes": {
+      "linea": "35",
+      "trayecto": "Est. Nord-Ctat.Art i C./Aiora",
+      "fecha": 1798047510000
+     },
+     "geometry": {
+      "x": -0.348358,
+      "y": 39.458175
+     }
+    },
+    {
+     "attributes": {
+      "linea": "26",
+      "trayecto": "Moncada - Poeta Querol",
+      "fecha": 1798047509000
+     },
+     "geometry": {
+      "x": -0.387889,
+      "y": 39.542734
+     }
+    },
+    {
+     "attributes": {
+      "linea": "18",
+      "trayecto": "Hosp. Dr.Peset - Universitats",
+      "fecha": 1798047514000
+     },
+     "geometry": {
+      "x": -0.389727,
+      "y": 39.448003
+     }
+    },
+    {
+     "attributes": {
+      "linea": "18",
+      "trayecto": "Universitats - Hosp. Dr.Peset",
+      "fecha": 1798047508000
+     },
+     "geometry": {
+      "x": -0.355242,
+      "y": 39.46971
+     }
+    }
+   ]
+  }
+ }
+}

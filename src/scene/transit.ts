@@ -1,0 +1,443 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  CircleGeometry,
+  Color,
+  CustomBlending,
+  DynamicDrawUsage,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Mesh,
+  Points,
+  ShaderMaterial,
+  type IUniform,
+} from 'three';
+import { project } from '../domain/projection.ts';
+import type { Network } from '../domain/timetable.ts';
+import { ahead, lengthOf, pointOn, type Track } from '../domain/track.ts';
+import { distanceAt, FORGET_MS, type TransitMode, type Vehicle } from '../domain/transit.ts';
+import { groundMaterial, litMaterial } from './materials.ts';
+import { pushRibbon } from './region-model.ts';
+import { lengthOfStock, STOCK, vehicleMaterial } from './trains.ts';
+
+const MODES: TransitMode[] = ['bus', 'commuter', 'longDistance', 'metro', 'tram'];
+const MOST: Record<TransitMode, number> = { bus: 160, commuter: 60, longDistance: 16, metro: 120, tram: 60 };
+/** The quickest that a vehicle is moved to catch up with the news, in metres per second. */
+const CATCH_UP: Record<TransitMode, number> = { bus: 32, commuter: 75, longDistance: 150, metro: 45, tram: 30 };
+/** When the news puts it farther away than this, it is moved at once instead of driven. */
+const TOO_FAR = 1_600;
+
+interface Shown {
+  vehicle: Vehicle;
+  /** Distance along its track, or null when it is not on any. */
+  distance: number | null;
+  trackId: string | null;
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  /** 1 or -1: some tracks are used both ways. */
+  sense: 1 | -1;
+  visible: boolean;
+}
+
+/** Buses, trains and trams, moving along their lines. */
+export class Transit {
+  readonly group = new Group();
+  readonly #network: Network;
+  readonly #meshes = new Map<TransitMode, { head: InstancedMesh; middle: InstancedMesh | null }>();
+  readonly #dots: Dots;
+  readonly #lines: Mesh;
+  readonly #stations: Group;
+  readonly #shown = new Map<string, Shown>();
+  readonly #scale: IUniform<number> = { value: 1 };
+  #route: Mesh | null = null;
+  #routeId: string | null = null;
+  #hidden = { bus: false, rail: false };
+
+  constructor(network: Network) {
+    this.#network = network;
+    for (const mode of MODES) {
+      const stock = STOCK[mode];
+      const material = vehicleMaterial(mode);
+      const make = (geometry: BufferGeometry, count: number) => {
+        geometry.setAttribute('livery', new InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(DynamicDrawUsage));
+        const mesh = new InstancedMesh(geometry, material, count);
+        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        this.group.add(mesh);
+        return mesh;
+      };
+      const heads = stock.cars.filter((car) => car.part === 'head').length;
+      const middles = stock.cars.length - heads;
+      this.#meshes.set(mode, { head: make(stock.head(), MOST[mode] * heads), middle: stock.middle && make(stock.middle(), MOST[mode] * middles) });
+    }
+    this.#dots = new Dots(420);
+    this.#lines = createLines(network, this.#scale);
+    this.#stations = createStations(network, this.#scale);
+    this.group.add(this.#lines, this.#stations, this.#dots.points);
+  }
+
+  update(vehicles: readonly Vehicle[]): void {
+    const ids = new Set(vehicles.map(({ id }) => id));
+    for (const id of this.#shown.keys()) if (!ids.has(id)) this.#shown.delete(id);
+    for (const vehicle of vehicles) {
+      const old = this.#shown.get(vehicle.id);
+      if (old) old.vehicle = vehicle;
+      else this.#shown.set(vehicle.id, { vehicle, distance: null, trackId: null, x: 0, z: 0, dx: 0, dz: 1, sense: 1, visible: false });
+    }
+  }
+
+  setHidden(hidden: { bus: boolean; rail: boolean }): void {
+    this.#hidden = hidden;
+    this.#lines.visible = this.#stations.visible = !hidden.rail;
+  }
+
+  /** Where a vehicle is on screen right now, or null when it is not. */
+  positionOf(id: string): { x: number; z: number; dx: number; dz: number } | null {
+    const shown = this.#shown.get(id);
+    return shown?.visible ? shown : null;
+  }
+
+  *visible(): Generator<{ vehicle: Vehicle; x: number; z: number; length: number }> {
+    for (const { vehicle, visible, x, z } of this.#shown.values()) {
+      if (visible) yield { vehicle, x, z, length: lengthOfStock(STOCK[vehicle.mode]) * this.#scale.value };
+    }
+  }
+
+  /** Draws the whole line of a selected vehicle on the ground. */
+  highlight(id: string | null): void {
+    const shown = id ? this.#shown.get(id) : null;
+    const trackId = shown?.trackId ?? null;
+    if (trackId === this.#routeId) return;
+    this.#routeId = trackId;
+    if (this.#route) {
+      this.#route.geometry.dispose();
+      this.#route.removeFromParent();
+      this.#route = null;
+    }
+    const track = trackId && this.#network.tracks[trackId];
+    if (!track) return;
+    const color = this.#colorOf(track.line);
+    this.#route = ribbons([{ points: track.points, color, offset: 0 }], this.#scale, 'route', 7);
+    this.#route.renderOrder = -39;
+    this.group.add(this.#route);
+  }
+
+  /** True when something moved. */
+  tick(seconds: number, now: number, cameraDistance: number): void {
+    // Real size from close by. From higher up they grow, or a bus would be half a pixel.
+    this.#scale.value = Math.min(9, Math.max(1, cameraDistance / 900));
+    for (const shown of this.#shown.values()) this.#move(shown, seconds, now);
+    this.#draw(cameraDistance);
+  }
+
+  #colorOf(lineId: string | null): string {
+    return (lineId && this.#network.lines[lineId]?.color) || '#7d2248';
+  }
+
+  #move(shown: Shown, seconds: number, now: number): void {
+    const { motion, mode } = shown.vehicle;
+    shown.visible = false;
+    if (mode === 'bus' ? this.#hidden.bus : this.#hidden.rail) return;
+
+    const trackId = motion.kind === 'run' ? motion.trackId : (motion.track?.id ?? null);
+    const track = trackId ? this.#network.tracks[trackId] : undefined;
+    if (!trackId || !track) {
+      if (motion.kind !== 'fix' || now - motion.at > FORGET_MS) return;
+      this.#drift(shown, ...project(motion.lon, motion.lat), seconds);
+      return;
+    }
+    const goal = distanceAt(motion, now);
+    if (goal === null) {
+      shown.distance = null;
+      return;
+    }
+    if (shown.distance === null || shown.trackId !== trackId) shown.distance = goal;
+    shown.trackId = trackId;
+
+    const gap = ahead(track, shown.distance, goal);
+    if (motion.kind === 'run' || Math.abs(gap) > TOO_FAR) shown.distance = goal;
+    else {
+      const uncertain = motion.speed === null;
+      // It never reverses because a new position is a few metres short of our guess: it waits.
+      const step = gap < 0 && gap > -120 && !uncertain ? 0 : gap * (1 - Math.exp(-seconds / 2.2));
+      const most = CATCH_UP[mode] * seconds;
+      shown.distance += Math.max(-most, Math.min(most, step));
+      if (uncertain && Math.abs(gap) > 25) shown.sense = gap < 0 ? -1 : 1;
+      if (!uncertain) shown.sense = 1;
+    }
+    const { x, z, dx, dz } = pointOn(track, shown.distance);
+    Object.assign(shown, { x, z, dx: dx * shown.sense, dz: dz * shown.sense, visible: true });
+  }
+
+  /** Off every known line: straight to the new position, because there is nothing better to follow. */
+  #drift(shown: Shown, x: number, z: number, seconds: number): void {
+    const [gapX, gapZ] = [x - shown.x, z - shown.z];
+    const gap = Math.hypot(gapX, gapZ);
+    const first = shown.trackId !== null || shown.distance !== -1 || gap > TOO_FAR;
+    const share = first ? 1 : 1 - Math.exp(-seconds / 2.2);
+    if (!first && gap > 5) Object.assign(shown, { dx: gapX / gap, dz: gapZ / gap });
+    Object.assign(shown, { x: shown.x + gapX * share, z: shown.z + gapZ * share, distance: -1, trackId: null, visible: true });
+  }
+
+  #draw(cameraDistance: number): void {
+    const scale = this.#scale.value;
+    for (const mesh of this.#meshes.values()) {
+      mesh.head.count = 0;
+      if (mesh.middle) mesh.middle.count = 0;
+    }
+    this.#dots.start(cameraDistance);
+    for (const shown of this.#shown.values()) {
+      if (!shown.visible) continue;
+      const { vehicle } = shown;
+      const live = vehicle.basis === 'live';
+      const color = colorOf(vehicle.mode === 'bus' ? '#d8402f' : this.#colorOf(vehicle.lineId));
+      const { cars, gap } = STOCK[vehicle.mode];
+      const { head, middle } = this.#meshes.get(vehicle.mode)!;
+      const track = shown.trackId ? this.#network.tracks[shown.trackId] : undefined;
+      let front = lengthOfStock(STOCK[vehicle.mode]) / 2;
+      cars.forEach((car, i) => {
+        const mesh = car.part === 'head' ? head : middle!;
+        const offset = (front - car.length / 2) * scale;
+        front -= car.length + gap;
+        if (mesh.count < mesh.instanceMatrix.count) this.#place(mesh, shown, track, offset, scale, i === cars.length - 1 && cars.length > 1, color, live);
+      });
+      this.#dots.add(shown.x, shown.z, color, live, 5.5 * scale);
+    }
+    this.#dots.finish();
+    for (const { head, middle } of this.#meshes.values()) {
+      for (const mesh of [head, middle]) {
+        if (!mesh || mesh.count === 0) continue;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.geometry.getAttribute('livery').needsUpdate = true;
+      }
+    }
+  }
+
+  /** Each car sits on the track by itself, so a long train bends with the curve. */
+  #place(mesh: InstancedMesh, shown: Shown, track: Track | undefined, offset: number, scale: number, backwards: boolean, color: Color, live: boolean): void {
+    let { x, z, dx, dz } = shown;
+    if (track) {
+      const at = shown.distance! + offset * shown.sense;
+      const spot = pointOn(track, at);
+      const over = track.loop ? 0 : at < 0 ? at : Math.max(0, at - lengthOf(track));
+      x = spot.x + spot.dx * over;
+      z = spot.z + spot.dz * over;
+      dx = spot.dx * shown.sense;
+      dz = spot.dz * shown.sense;
+    } else {
+      x += dx * offset;
+      z += dz * offset;
+    }
+    // Drive on the right: the line on the map is the middle of the street.
+    const aside = (shown.vehicle.mode === 'bus' ? 2.4 : 1.7) * Math.min(scale, 3);
+    x -= dz * aside;
+    z += dx * aside;
+    const turn = backwards ? -scale : scale;
+    const index = mesh.count++;
+    mesh.instanceMatrix.array.set([dz * turn, 0, -dx * turn, 0, 0, scale, 0, 0, dx * turn, 0, dz * turn, 0, x, 0.2, z, 1], index * 16);
+    (mesh.geometry.getAttribute('livery') as InstancedBufferAttribute).setXYZW(index, color.r, color.g, color.b, live ? 1 : 0);
+  }
+}
+
+const colors = new Map<string, Color>();
+function colorOf(css: string): Color {
+  let color = colors.get(css);
+  if (!color) colors.set(css, (color = new Color(css)));
+  return color;
+}
+
+/** From far away a vehicle is a dot of constant size: full when it is live, a ring when it is not. */
+class Dots {
+  readonly points: Points;
+  readonly #position: BufferAttribute;
+  readonly #paint: BufferAttribute;
+  readonly #presence: IUniform<number> = { value: 0 };
+  #count = 0;
+
+  constructor(most: number) {
+    this.#position = new BufferAttribute(new Float32Array(most * 3), 3).setUsage(DynamicDrawUsage);
+    this.#paint = new BufferAttribute(new Float32Array(most * 4), 4).setUsage(DynamicDrawUsage);
+    const geometry = new BufferGeometry().setAttribute('position', this.#position).setAttribute('paint', this.#paint);
+    const material = new ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { uPresence: this.#presence, uDensity: { value: Math.min(2, globalThis.devicePixelRatio ?? 1) } },
+      vertexShader: /* glsl */ `
+        attribute vec4 paint; varying vec4 vPaint; uniform float uPresence; uniform float uDensity;
+        void main() {
+          vPaint = paint;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = (paint.a > 0.5 ? 13.0 : 11.0) * uDensity * (0.5 + 0.5 * uPresence);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec4 vPaint; uniform float uPresence;
+        void main() {
+          float from = length(gl_PointCoord - 0.5) * 2.0;
+          float soft = fwidth(from);
+          float disc = 1.0 - smoothstep(1.0 - soft * 1.5, 1.0, from);
+          float core = 1.0 - smoothstep(0.66 - soft, 0.66 + soft, from);
+          float hole = vPaint.a > 0.5 ? 0.0 : 1.0 - smoothstep(0.36 - soft, 0.36 + soft, from);
+          vec3 color = mix(vec3(1.0), vPaint.rgb, core * (1.0 - hole));
+          gl_FragColor = vec4(color, disc * uPresence);
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+    this.points = new Points(geometry, material);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 8;
+  }
+
+  start(cameraDistance: number): void {
+    this.#count = 0;
+    this.#presence.value = Math.min(1, Math.max(0, (cameraDistance - 2_600) / 2_200));
+  }
+
+  add(x: number, z: number, color: Color, live: boolean, height: number): void {
+    if (this.#presence.value === 0 || this.#count >= this.#position.count) return;
+    this.#position.setXYZ(this.#count, x, height, z);
+    this.#paint.setXYZW(this.#count++, color.r, color.g, color.b, live ? 1 : 0);
+  }
+
+  finish(): void {
+    this.points.visible = this.#count > 0;
+    this.points.geometry.setDrawRange(0, this.#count);
+    this.#position.needsUpdate = this.#paint.needsUpdate = true;
+  }
+}
+
+interface Ribbon {
+  points: readonly number[];
+  color: string;
+  /** In widths of the ribbon, to the right of the line: lines that share rails lie side by side. */
+  offset: number;
+}
+
+function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: number): Mesh {
+  const positions: number[] = [];
+  const across: number[] = [];
+  const tint: number[] = [];
+  const indices: number[] = [];
+  for (const { points, color, offset } of list) {
+    const { r, g, b } = new Color(color);
+    pushRibbon(
+      points,
+      0,
+      (x, z, side, nx, nz) => {
+        positions.push(x, 0, z);
+        across.push(nx * (side * 0.5 - offset), nz * (side * 0.5 - offset), side);
+        tint.push(r, g, b);
+      },
+      indices,
+      positions.length / 3,
+    );
+  }
+  const geometry = new BufferGeometry()
+    .setAttribute('position', new BufferAttribute(Float32Array.from(positions), 3))
+    .setAttribute('across', new BufferAttribute(Float32Array.from(across), 3))
+    .setAttribute('tint', new BufferAttribute(Float32Array.from(tint), 3))
+    .setIndex(indices);
+  const material = groundMaterial(`line-${name}`, '#ffffff', {
+    uniforms: { uScale: scale },
+    vertexHead: 'attribute vec3 across; attribute vec3 tint; varying vec3 vTint; varying float vSide; uniform float uScale;',
+    vertex: `transformed.xz += across.xy * ${width.toFixed(1)} * max(0.35, uScale); vTint = tint; vSide = across.z;`,
+    fragmentHead: 'varying vec3 vTint; varying float vSide; uniform float uScale;',
+    color: /* glsl */ `
+      float edge = smoothstep(${name === 'route' ? '0.62, 0.72' : '0.86, 0.98'}, abs(vSide));
+      diffuseColor.rgb = mix(vTint * 0.72, vec3(0.94, 0.93, 0.90), edge);
+      // Close by, the rails themselves are there to be seen.
+      diffuseColor.a = ${name === 'route' ? '0.92' : 'mix(0.0, 0.85, smoothstep(1.0, 2.2, uScale))'};
+    `,
+    emissive: 'totalEmissiveRadiance += vTint * (0.10 + 0.55 * uNight);',
+  });
+  // Blended, yet drawn with the opaque ground, so that buildings cover it.
+  material.blending = CustomBlending;
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -40;
+  return mesh;
+}
+
+/** The longest run of every railway line, in its official colour. */
+function createLines(network: Network, scale: IUniform<number>): Mesh {
+  const longest = new Map<string, Track>();
+  for (const track of Object.values(network.tracks)) {
+    if (network.lines[track.line]?.mode === 'bus') continue;
+    const other = longest.get(track.line);
+    if (!other || lengthOf(track) > lengthOf(other)) longest.set(track.line, track);
+  }
+  const taken = new Map<string, number>();
+  const list = [...longest].map(([id, track]) => {
+    // Lines meet in the middle of their run more than anywhere else.
+    const { x, z } = pointOn(track, lengthOf(track) * 0.5);
+    const cell = `${network.lines[id]!.mode === 'commuter' ? 'c' : 'm'}${Math.round(x / 6_000)}${Math.round(z / 6_000)}`;
+    const place = taken.get(cell) ?? 0;
+    taken.set(cell, place + 1);
+    return { points: track.points, color: network.lines[id]!.color, offset: (place % 2 ? 1 : -1) * Math.ceil(place / 2) * 0.9 };
+  });
+  return ribbons(list, scale, 'network', 5);
+}
+
+/** A disc on the ground and a post with a plate at every railway, metro and tram stop. */
+function createStations(network: Network, scale: IUniform<number>): Group {
+  const stations = new Map<string, { x: number; z: number; rail: boolean }>();
+  for (const track of Object.values(network.tracks)) {
+    const mode = network.lines[track.line]?.mode;
+    if (mode === 'bus') continue;
+    for (const [id, , at] of track.stops) if (!stations.has(id)) stations.set(id, { ...pointOn(track, at), rail: mode === 'commuter' || mode === 'longDistance' });
+  }
+  const list = [...stations.values()];
+  const disc = new InstancedMesh(
+    new CircleGeometry(1, 20).rotateX(-Math.PI / 2),
+    groundMaterial('station', '#ffffff', {
+      uniforms: { uScale: scale },
+      vertexHead: 'uniform float uScale; varying float vOut; varying vec3 vSign; attribute vec3 plate;',
+      vertex: 'vOut = length(position.xz); vSign = plate; transformed.xz *= 6.5 * pow(uScale, 0.9);',
+      fragmentHead: 'varying float vOut; varying vec3 vSign;',
+      color: 'diffuseColor.rgb = mix(vec3(0.96, 0.95, 0.92), vSign, smoothstep(0.60, 0.68, vOut));',
+      emissive: 'totalEmissiveRadiance += diffuseColor.rgb * uNight * 0.5;',
+    }),
+    list.length,
+  );
+  disc.renderOrder = -38;
+  const post = new InstancedMesh(
+    signpost(),
+    litMaterial('station-post', { color: '#ffffff', side: 2 }, {
+      vertexHead: 'varying float vHigh; varying vec3 vSign; attribute vec3 plate;',
+      vertex: 'vHigh = position.y; vSign = plate; transformed *= max(1.0, uLift);',
+      fragmentHead: 'varying float vHigh; varying vec3 vSign;',
+      color: 'diffuseColor.rgb = vHigh > 3.9 ? vSign : vec3(0.35, 0.37, 0.42);',
+      emissive: 'totalEmissiveRadiance += (vHigh > 3.9 ? vSign : vec3(0.0)) * uNight * 1.2;',
+    }),
+    list.length,
+  );
+  const plate = new InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
+  const [red, orange] = [new Color('#c4151c'), new Color('#e2571e')];
+  list.forEach(({ x, z, rail }, i) => {
+    const place = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1];
+    disc.instanceMatrix.array.set(place, i * 16);
+    place[12]! += 5;
+    post.instanceMatrix.array.set(place, i * 16);
+    const { r, g, b } = rail ? orange : red;
+    plate.setXYZ(i, r, g, b);
+  });
+  for (const mesh of [disc, post]) {
+    mesh.geometry.setAttribute('plate', plate);
+    mesh.frustumCulled = false;
+  }
+  return new Group().add(disc, post);
+}
+
+function signpost(): BufferGeometry {
+  const quad = (x0: number, y0: number, x1: number, y1: number, z: number) => [x0, y0, z, x1, y0, z, x1, y1, z, x0, y0, z, x1, y1, z, x0, y1, z];
+  const faces = [...quad(-0.12, 0, 0.12, 4, 0), ...quad(-1.1, 4, 1.1, 6.2, 0.1), ...quad(-1.1, 4, 1.1, 6.2, -0.1)];
+  const crossed = faces.map((_, i) => (i % 3 === 0 ? faces[i + 2]! : i % 3 === 2 ? faces[i - 2]! : faces[i]!));
+  return new BufferGeometry().setAttribute('position', new BufferAttribute(Float32Array.from([...faces, ...crossed]), 3));
+}
+

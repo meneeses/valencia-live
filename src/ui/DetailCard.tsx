@@ -1,12 +1,97 @@
+import { useRef } from 'react';
 import { countOnStretch } from '../domain/network.ts';
 import type { FeedReading } from '../resilience/feed.ts';
 import type { Selection } from '../scene/city-scene.ts';
 import type { CityState } from '../sources/catalog.ts';
+import { nextOnRun } from '../domain/timetable.ts';
+import tracks from '../data/tracks.json';
+import type { Network } from '../domain/timetable.ts';
+import { FORGET_MS, type Vehicle } from '../domain/transit.ts';
 import { useNow } from './hooks.ts';
 import type { Copy } from './i18n.ts';
 import { clock } from './SourcesPanel.tsx';
 
-export function DetailCard({ copy, state, selection, onClose }: { copy: Copy; state: CityState; selection: Selection; onClose: () => void }) {
+const network = tracks as unknown as Network;
+
+interface Props {
+  copy: Copy;
+  state: CityState;
+  selection: Selection;
+  following: boolean;
+  onFollow: (id: string | null) => void;
+  onClose: () => void;
+}
+
+export function DetailCard(props: Props) {
+  const { layer } = props.selection;
+  return layer === 'buses' || layer === 'rail' ? <VehicleCard {...props} /> : <PlaceCard {...props} />;
+}
+
+function VehicleCard({ copy, state, selection, following, onFollow, onClose }: Props) {
+  const now = useNow();
+  const found = findVehicle(state, selection.id);
+  const last = useRef(found);
+  if (found) last.current = found;
+  // Kept on screen when it stops reporting: a card that vanishes by itself looks like a fault.
+  const { vehicle, reading } = found ?? last.current ?? {};
+  if (!vehicle || !reading || vehicle.id !== selection.id) return null;
+  const { motion } = vehicle;
+  const gone = !found || (motion.kind === 'fix' ? now - motion.at > FORGET_MS : now > motion.keys.at(-1)![0]);
+  const scheduled = motion.kind === 'run' ? nextOnRun(motion, network, now) : null;
+  const next = scheduled?.name ?? vehicle.nextStop;
+  const nextAt = scheduled?.at ?? vehicle.nextStopAt;
+  const delay = vehicle.delayMin;
+  const color = vehicle.lineId ? network.lines[vehicle.lineId]?.color : undefined;
+  return (
+    <section className="tile card" aria-label={`${copy.card.mode[vehicle.mode]} ${vehicle.line}`}>
+      <header>
+        <h2 className="vehicle">
+          <span className="plate" style={{ borderColor: color }}>{vehicle.line}</span>
+          <span>
+            {copy.card.mode[vehicle.mode]}
+            {vehicle.destination && <small>{copy.card.towards(vehicle.destination)}</small>}
+          </span>
+        </h2>
+        <button type="button" className="quiet" onClick={onClose} aria-label={copy.close}>
+          ×
+        </button>
+      </header>
+      {gone ? (
+        <p>{copy.card.gone}</p>
+      ) : (
+        <>
+          {next && (
+            <p className="next">
+              <span>{copy.card.next}</span> {nextAt && nextAt > now - 60_000 ? copy.card.nextAt(next, clock(nextAt, false)) : next}
+            </p>
+          )}
+          {vehicle.basis === 'live' && vehicle.mode !== 'bus' && (
+            <p className="delay" data-late={(delay ?? 0) >= 3}>
+              {delay === null ? copy.card.delayUnknown : delay > 0 ? copy.card.late(delay) : delay < 0 ? copy.card.early(-delay) : copy.card.onTime}
+            </p>
+          )}
+          <button type="button" className="wide" aria-pressed={following} onClick={() => onFollow(following ? null : vehicle.id)}>
+            {following ? copy.card.unfollow : copy.card.follow}
+          </button>
+        </>
+      )}
+      <p className="origin" data-origin={reading.origin}>
+        <b className="basis" data-basis={vehicle.basis}>{vehicle.basis === 'live' ? copy.panel.live : copy.panel.timetable}</b> {copy.sources[reading.sourceId]}
+        <small>{motion.kind === 'fix' ? copy.card.seen(copy.age((now - motion.at) / 1000)) : copy.card.scheduled}</small>
+      </p>
+    </section>
+  );
+}
+
+function findVehicle(state: CityState, id: string): { vehicle: Vehicle; reading: FeedReading<unknown> } | null {
+  for (const { reading } of [state.buses, state.trains, state.longDistance, state.metro]) {
+    const vehicle = reading?.data.find((candidate) => candidate.id === id);
+    if (reading && vehicle) return { vehicle, reading };
+  }
+  return null;
+}
+
+function PlaceCard({ copy, state, selection, onClose }: Props) {
   const now = useNow();
   const content = describe(copy, state, selection);
   if (!content) return null;

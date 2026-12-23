@@ -1,0 +1,54 @@
+{
+ "capturedAt": "2026-12-23T17:38:45.417Z",
+ "answers": {
+  "/api/live?feed=long-distance": {
+   "at": "2026-12-23T18:38:42",
+   "trains": [
+    {
+     "codComercial": "18096",
+     "codProduct": 19,
+     "codEstSig": "65206",
+     "horaLlegadaSigEst": "2026-12-23T18:39:00",
+     "codDestino": "65400",
+     "ultRetraso": "6",
+     "latitud": 39.767788,
+     "longitud": -0.20285663,
+     "time": 1798047522
+    },
+    {
+     "codComercial": "05181",
+     "codProduct": 2,
+     "codEstSig": "03213",
+     "horaLlegadaSigEst": "2026-12-23T18:57:00",
+     "codDestino": "17000",
+     "ultRetraso": "-1",
+     "latitud": 39.445957,
+     "longitud": -0.4155307,
+     "time": 1798047515
+    },
+    {
+     "codComercial": "01161",
+     "codProduct": 10,
+     "codEstSig": "65000",
+     "horaLlegadaSigEst": "2026-12-23T19:12:00",
+     "codDestino": "60911",
+     "ultRetraso": "10",
+     "latitud": 39.827457,
+     "longitud": -0.16041002,
+     "time": 1798047517
+    },
+    {
+     "codComercial": "01192",
+     "codProduct": 10,
+     "codEstSig": "65000",
+     "horaLlegadaSigEst": "2026-12-23T18:45:20",
+     "codDestino": "71801",
+     "ultRetraso": "13",
+     "latitud": 39.422653,
+     "longitud": -0.39265692,
+     "time": 1798047504
+    }
+   ]
+  }
+ }
+}

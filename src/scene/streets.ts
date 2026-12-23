@@ -2,7 +2,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CustomBlending, Dy
 import network from '../data/network.json';
 import type { TrafficCount, TrafficSegment, TrafficState } from '../domain/model.ts';
 import { counters } from '../domain/network.ts';
-import { pushRibbon } from './city-model.ts';
+import { pushRibbon } from './region-model.ts';
 import { groundMaterial, litMaterial, TILE } from './materials.ts';
 
 const states = network.states as Record<string, number[][]>;

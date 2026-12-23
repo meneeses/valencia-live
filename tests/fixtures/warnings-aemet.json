@@ -1,0 +1,26 @@
+{
+ "capturedAt": "2026-12-23T17:38:45.841Z",
+ "answers": {
+  "/api/live?feed=warnings": {
+   "at": "2026-12-22T22:50:01+00:00",
+   "warnings": [
+    {
+     "title": "Aviso. Nivel amarillo. Costeros. Litoral norte de Valencia",
+     "description": "Aviso de costeros de nivel amarillo de 18:00 22-12-2026 CET (UTC+1) a 23:59 22-12-2026 CET (UTC+1)."
+    },
+    {
+     "title": "Aviso. Nivel amarillo. Costeros. Litoral sur de Valencia",
+     "description": "Aviso de costeros de nivel amarillo de 18:00 22-12-2026 CET (UTC+1) a 23:59 22-12-2026 CET (UTC+1)."
+    },
+    {
+     "title": "Aviso. Nivel amarillo. Vientos. Litoral norte de Valencia",
+     "description": "Aviso de rachas máximas de nivel amarillo de 18:00 22-12-2026 CET (UTC+1) a 23:59 22-12-2026 CET (UTC+1)."
+    },
+    {
+     "title": "Aviso. Nivel amarillo. Vientos. Litoral sur de Valencia",
+     "description": "Aviso de rachas máximas de nivel amarillo de 18:00 22-12-2026 CET (UTC+1) a 23:59 22-12-2026 CET (UTC+1)."
+    }
+   ]
+  }
+ }
+}

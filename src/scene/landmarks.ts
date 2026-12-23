@@ -1,13 +1,14 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Group, Mesh, SphereGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { litMaterial } from './materials.ts';
+import type { HeightGrid } from './region-model.ts';
 
 /**
  * The few buildings that a footprint and a height cannot describe. They are sketches: right
  * place, right size, simplified shape. The map's own version of them is left out of the model
- * in scripts/city-build.mjs.
+ * in scripts/region-build.mjs.
  */
-export function createLandmarks(): Group {
+export function createLandmarks(_hills: HeightGrid): Group {
   const parts = {
     white: [] as BufferGeometry[],
     glass: [] as BufferGeometry[],

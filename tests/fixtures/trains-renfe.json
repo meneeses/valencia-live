@@ -1,0 +1,131 @@
+{
+ "capturedAt": "2026-12-23T17:38:44.443Z",
+ "answers": {
+  "/api/live?feed=cercanias": {
+   "at": "2026-12-23T18:38:43",
+   "trains": [
+    {
+     "codTren": "24077",
+     "codLinea": "C2",
+     "retrasoMin": "0",
+     "codEstAct": "65000",
+     "codEstSig": "64203",
+     "horaLlegadaSigEst": "2026-12-23T18:53:00",
+     "codEstDest": "64003",
+     "latitud": 39.466305,
+     "longitud": -0.37739235
+    },
+    {
+     "codTren": "84608",
+     "codLinea": "C5",
+     "retrasoMin": "0",
+     "codEstAct": "65008",
+     "codEstSig": "65200",
+     "horaLlegadaSigEst": "2026-12-23T18:02:00",
+     "codEstDest": "67211",
+     "latitud": 39.62044,
+     "longitud": -0.3029739
+    },
+    {
+     "codTren": "24348",
+     "codLinea": "C6",
+     "retrasoMin": "2",
+     "codEstAct": "65202",
+     "codEstSig": "65204",
+     "horaLlegadaSigEst": "2026-12-23T18:42:52",
+     "codEstDest": "65300",
+     "latitud": 39.748676,
+     "longitud": -0.2182452
+    },
+    {
+     "codTren": "24351",
+     "codLinea": "C6",
+     "retrasoMin": "1",
+     "codEstAct": "65202",
+     "codEstSig": "65201",
+     "horaLlegadaSigEst": "2026-12-23T18:41:52",
+     "codEstDest": "65000",
+     "latitud": 39.748676,
+     "longitud": -0.2182452
+    },
+    {
+     "codTren": "24350",
+     "codLinea": "C6",
+     "retrasoMin": "3",
+     "codEstAct": "65003",
+     "codEstSig": "65001",
+     "horaLlegadaSigEst": "2026-12-23T18:41:52",
+     "codEstDest": "65312",
+     "latitud": 39.49653,
+     "longitud": -0.32948256
+    },
+    {
+     "codTren": "76635",
+     "codLinea": "C3",
+     "retrasoMin": "0",
+     "codEstAct": "65002",
+     "codEstSig": "66212",
+     "horaLlegadaSigEst": "2026-12-23T18:50:00",
+     "codEstDest": "66206",
+     "latitud": 39.44137,
+     "longitud": -0.37144908
+    },
+    {
+     "codTren": "76636",
+     "codLinea": "C3",
+     "retrasoMin": "0",
+     "codEstAct": "66211",
+     "codEstSig": "66214",
+     "horaLlegadaSigEst": "2026-12-23T18:42:00",
+     "codEstDest": "65002",
+     "latitud": 39.461178,
+     "longitud": -0.46325022
+    },
+    {
+     "codTren": "76633",
+     "codLinea": "C3",
+     "retrasoMin": "13",
+     "codEstAct": "66211",
+     "codEstSig": "66209",
+     "horaLlegadaSigEst": "2026-12-23T18:41:14",
+     "codEstDest": "66206",
+     "latitud": 39.461178,
+     "longitud": -0.46325022
+    },
+    {
+     "codTren": "24257",
+     "codLinea": "C1",
+     "retrasoMin": "4",
+     "codEstAct": "69104",
+     "codEstSig": "69105",
+     "horaLlegadaSigEst": "2026-12-23T18:47:40",
+     "codEstDest": "69110",
+     "latitud": 39.177853,
+     "longitud": -0.26344925
+    },
+    {
+     "codTren": "24252",
+     "codLinea": "C1",
+     "retrasoMin": "6",
+     "codEstAct": "64201",
+     "codEstSig": "64202",
+     "horaLlegadaSigEst": "2026-12-23T18:40:06",
+     "codEstDest": "65000",
+     "latitud": 39.391975,
+     "longitud": -0.40236023
+    },
+    {
+     "codTren": "24254",
+     "codLinea": "C1",
+     "retrasoMin": "2",
+     "codEstAct": "69104",
+     "codEstSig": "69103",
+     "horaLlegadaSigEst": "2026-12-23T18:43:46",
+     "codEstDest": "65000",
+     "latitud": 39.177853,
+     "longitud": -0.26344925
+    }
+   ]
+  }
+ }
+}

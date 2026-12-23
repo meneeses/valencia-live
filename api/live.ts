@@ -1,0 +1,139 @@
+/**
+ * The only server code of the project: a stateless proxy for three public services that do not
+ * let browsers read them directly (they send no CORS headers).
+ *
+ *   GET /api/live?feed=cercanias        positions and delays of commuter trains
+ *   GET /api/live?feed=cercanias-gtfs   the same trains from the official open feed, no delays
+ *   GET /api/live?feed=long-distance    positions and delays of long-distance trains
+ *   GET /api/live?feed=warnings         official weather warnings
+ *
+ * It fetches a fixed list of addresses and never one that the caller supplies. The answers are
+ * cut down to the area of the model, so a browser downloads two kilobytes instead of 120.
+ * It has no imports on purpose: the hosting compiles this one file.
+ */
+type Fetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>;
+
+interface Upstream {
+  url: string;
+  /** Seconds during which every visitor shares one answer. */
+  freshFor: number;
+  /** Keeps what the app uses and throws on anything that does not look like the service. */
+  trim: (body: string) => unknown;
+}
+
+const TIMEOUT_MS = 5_000;
+const MAX_BYTES = 3_000_000;
+/** A little more than the model, so that trains do not appear in the middle of the picture. */
+const AREA = { west: -0.75, south: 39.15, east: -0.1, north: 39.85 };
+/** The area's coast and first towns; the rest of the community is not in the model. */
+const WARNING_ZONES = ['Litoral norte de Valencia', 'Litoral sur de Valencia', 'Interior norte de Valencia'];
+
+const inArea = (lat: unknown, lon: unknown): boolean =>
+  typeof lat === 'number' && typeof lon === 'number' && lat > AREA.south && lat < AREA.north && lon > AREA.west && lon < AREA.east;
+
+const pick = (row: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, row[key] ?? null]));
+
+function rows(body: string, key: string): { all: Record<string, unknown>; list: Record<string, any>[] } {
+  const all = JSON.parse(body) as Record<string, unknown>;
+  const list = all?.[key];
+  if (!Array.isArray(list)) throw new Error(`The answer has no ${key}`);
+  return { all, list };
+}
+
+const TRAIN = ['codTren', 'codLinea', 'retrasoMin', 'codEstAct', 'codEstSig', 'horaLlegadaSigEst', 'codEstDest', 'latitud', 'longitud'] as const;
+const LONG_DISTANCE = ['codComercial', 'codProduct', 'codEstSig', 'horaLlegadaSigEst', 'codDestino', 'ultRetraso', 'latitud', 'longitud', 'time'] as const;
+
+export const UPSTREAMS: Record<string, Upstream> = {
+  cercanias: {
+    url: 'https://tiempo-real.renfe.com/renfe-visor/flota.json',
+    freshFor: 20,
+    trim(body) {
+      const { all, list } = rows(body, 'trenes');
+      return { at: all.fechaActualizacion ?? null, trains: list.filter((t) => t.nucleo === '40' && inArea(t.latitud, t.longitud)).map((t) => pick(t, TRAIN)) };
+    },
+  },
+  'cercanias-gtfs': {
+    url: 'https://gtfsrt.renfe.com/vehicle_positions.json',
+    freshFor: 20,
+    trim(body) {
+      const { all, list } = rows(body, 'entity');
+      const trains = list.flatMap(({ vehicle }) => {
+        const { latitude, longitude } = vehicle?.position ?? {};
+        if (!inArea(latitude, longitude)) return [];
+        return [{ tripId: vehicle.trip?.tripId ?? null, stopId: vehicle.stopId ?? null, latitude, longitude, timestamp: vehicle.timestamp ?? null }];
+      });
+      return { at: (all.header as { timestamp?: string } | undefined)?.timestamp ?? null, trains };
+    },
+  },
+  'long-distance': {
+    url: 'https://tiempo-real.renfe.com/renfe-visor/flotaLD.json',
+    freshFor: 20,
+    trim(body) {
+      const { all, list } = rows(body, 'trenes');
+      return { at: all.fechaActualizacion ?? null, trains: list.filter((t) => inArea(t.latitud, t.longitud)).map((t) => pick(t, LONG_DISTANCE)) };
+    },
+  },
+  warnings: {
+    url: 'https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/rss/CAP_AFAC77_RSS.xml',
+    freshFor: 300,
+    trim(body) {
+      if (!body.includes('<rss')) throw new Error('The answer is not RSS');
+      const text = (xml: string, tag: string) => xml.match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1]?.trim() ?? '';
+      const items = [...body.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, item]) => ({ title: text(item!, 'title'), description: text(item!, 'description') }));
+      return { at: text(body, 'lastBuildDate') || null, warnings: items.filter(({ title }) => WARNING_ZONES.some((zone) => title.endsWith(zone))) };
+    },
+  },
+};
+
+const reply = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', ...headers },
+  });
+
+/** The same function runs on the hosting and inside `vite dev` and `vite preview`. */
+export function createHandler(fetch: Fetch, now: () => number = Date.now): (request: Request) => Promise<Response> {
+  // The hosting's cache is the one that counts. This one covers the seconds in between and
+  // makes simultaneous visitors share a request.
+  const kept = new Map<string, { at: number; answer: Promise<string> }>();
+
+  const load = async ({ url, trim }: Upstream): Promise<string> => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: 'application/json, application/xml', 'user-agent': 'valencia-live' } });
+    if (!response.ok) throw new Error(`The service answered ${response.status}`);
+    const body = await response.text();
+    if (body.length > MAX_BYTES) throw new Error('The answer is too long');
+    return JSON.stringify(trim(body));
+  };
+
+  return async (request) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, { error: 'Only GET' }, { allow: 'GET, HEAD' });
+    const feed = new URL(request.url, 'http://localhost').searchParams.get('feed') ?? '';
+    const upstream = Object.hasOwn(UPSTREAMS, feed) ? UPSTREAMS[feed]! : null;
+    if (!upstream) return reply(400, { error: 'Unknown feed', feeds: Object.keys(UPSTREAMS) });
+
+    let entry = kept.get(feed);
+    if (!entry || now() - entry.at > upstream.freshFor * 1000) {
+      entry = { at: now(), answer: load(upstream) };
+      kept.set(feed, entry);
+      // A failure is reported to those who asked together, and never remembered.
+      entry.answer.catch(() => kept.delete(feed));
+    }
+    try {
+      const body = await entry.answer;
+      return new Response(request.method === 'HEAD' ? null : body, {
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'x-content-type-options': 'nosniff',
+          'cache-control': `public, max-age=0, s-maxage=${upstream.freshFor}, stale-while-revalidate=${upstream.freshFor * 2}`,
+        },
+      });
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === 'TimeoutError';
+      // The reason goes to the log. The caller only needs to know whose fault it is.
+      console.warn(`live ${feed}: ${error instanceof Error ? error.message : String(error)}`);
+      return reply(timedOut ? 504 : 502, { error: timedOut ? 'The service did not answer in time' : 'The service failed' });
+    }
+  };
+}
+
+export const GET = createHandler((url, init) => fetch(url, init));

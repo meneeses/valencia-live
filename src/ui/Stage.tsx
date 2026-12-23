@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { city } from '../app.ts';
+import { city, loadNetwork } from '../app.ts';
 import type { CityData } from '../domain/model.ts';
 import { sunPosition } from '../domain/sun.ts';
 import type { CityScene, LayerId, Selection } from '../scene/city-scene.ts';
-import type { CityModel } from '../scene/city-model.ts';
+import { createRegionLoader } from '../scene/loader.ts';
 import type { Copy } from './i18n.ts';
 import { FEED_IDS } from '../domain/model.ts';
 
@@ -16,17 +16,7 @@ interface Props {
   onFailed: () => void;
   onSelect: (selection: Selection | null) => void;
   onUserMove: () => void;
-}
-
-/** three.js and the city arrive after the interface, in parallel, and off the main thread. */
-function loadModel(): Promise<CityModel> {
-  const worker = new Worker(new URL('../scene/city.worker.ts', import.meta.url), { type: 'module' });
-  return new Promise<CityModel>((resolve, reject) => {
-    worker.onmessage = ({ data }: MessageEvent<{ model: CityModel } | { error: string }>) =>
-      'model' in data ? resolve(data.model) : reject(new Error(data.error));
-    worker.onerror = (event) => reject(new Error(event.message));
-    worker.postMessage(new URL(`${import.meta.env.BASE_URL}city.bin.gz`, location.href).href);
-  }).finally(() => worker.terminate());
+  onLeaveCity: (outside: boolean) => void;
 }
 
 const readings = (): Partial<CityData> =>
@@ -42,22 +32,30 @@ export function Stage(props: Props) {
   useEffect(() => {
     let live: CityScene | null = null;
     let cancelled = false;
-    Promise.all([import('../scene/city-scene.ts'), loadModel()])
-      .then(([module, model]) => {
+    // three.js and the region arrive after the interface, in parallel, and off the main thread.
+    const loader = createRegionLoader(new URL(`${import.meta.env.BASE_URL}region/`, location.href).href);
+    Promise.all([import('../scene/city-scene.ts'), loader.base])
+      .then(([module, base]) => {
         if (cancelled) return;
         live = new module.CityScene({
           canvas: canvas.current!,
           labels: labels.current!,
-          model,
+          base,
+          loadChunk: loader.chunk,
           lite: matchMedia('(pointer: coarse), (max-width: 760px)').matches,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           onSelect: (selection) => callbacks.current.onSelect(selection),
           onUserMove: () => callbacks.current.onUserMove(),
+          onLeaveCity: (outside) => callbacks.current.onLeaveCity(outside),
         });
         live.setSun(sunPosition(callbacks.current.lightAt));
         if (import.meta.env.DEV) Object.assign(window, { scene: live });
         setScene(live);
         callbacks.current.onReady(live);
+        loadNetwork().then(
+          (network) => !cancelled && live?.setNetwork(network),
+          (error: unknown) => console.warn('The lines could not be loaded', error),
+        );
       })
       .catch((error: unknown) => {
         console.warn('The 3D model could not start', error);
@@ -66,6 +64,7 @@ export function Stage(props: Props) {
     return () => {
       cancelled = true;
       live?.dispose();
+      loader.dispose();
     };
   }, []);
 

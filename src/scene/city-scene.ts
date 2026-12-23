@@ -15,23 +15,25 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
-  type Group,
 } from 'three';
 import type { CityData } from '../domain/model.ts';
 import type { SunPosition } from '../domain/sun.ts';
 import { CameraRig, type View } from './camera.ts';
-import type { CityModel } from './city-model.ts';
+import type { ChunkModel, BaseModel } from './region-model.ts';
 import { createLandmarks } from './landmarks.ts';
 import { lightFor } from './light.ts';
 import { AirBalloons, BALLOON_HEIGHT, BikeColumns, ParkingDials, TILE_HEIGHT } from './markers.ts';
 import { uniforms } from './materials.ts';
-import { project } from './projection.ts';
+import { project } from '../domain/projection.ts';
 import { Signs } from './signs.ts';
 import { Cars, middleOfStretch, nearestStretch, TrafficRibbons } from './streets.ts';
-import { bakeOcclusion, createBuildings, createGround } from './terrain.ts';
-import { createTrees } from './trees.ts';
+import { Region } from './region.ts';
+import { Transit } from './transit.ts';
+import type { Network } from '../domain/timetable.ts';
+import type { Vehicle } from '../domain/transit.ts';
+import { CITY_CENTRE, CITY_REACH_KM } from '../domain/zones.ts';
 
-export type LayerId = 'bikes' | 'traffic' | 'air' | 'parking';
+export type LayerId = 'buses' | 'rail' | 'bikes' | 'traffic' | 'air' | 'parking';
 
 export interface Selection {
   layer: LayerId;
@@ -41,18 +43,20 @@ export interface Selection {
 export interface SceneOptions {
   canvas: HTMLCanvasElement;
   labels: HTMLElement;
-  model: CityModel;
+  base: BaseModel;
+  loadChunk: (key: string) => Promise<ChunkModel>;
   /** Phones and small machines: fewer pixels, trees, cars and shadow texels. */
   lite: boolean;
   reducedMotion: boolean;
   onSelect: (selection: Selection | null) => void;
   onUserMove: () => void;
+  /** Whether the camera looks at a place that the city's own services do not cover. */
+  onLeaveCity: (outside: boolean) => void;
 }
 
-/** The part of the city that has buildings; the occlusion texture covers exactly this. */
-const BUILT = { minX: -5000, maxX: 5700, minZ: -3600, maxZ: 3400 };
 const PICK_RADIUS_PX = 26;
-const RISE_SECONDS = 1.8;
+/** Shadows of vehicles on the move are refreshed this often, not on every frame. */
+const SHADOW_SECONDS = 0.12;
 
 /** Owns the WebGL side. Knows the domain model, and nothing about feeds, React or the network. */
 export class CityScene {
@@ -63,7 +67,7 @@ export class CityScene {
   readonly #sun = new DirectionalLight('#ffffff', 1);
   readonly #fill = new HemisphereLight('#ffffff', '#ffffff', 1);
   readonly #fog = new FogExp2('#ffffff', 0.0001);
-  readonly #buildings: Group;
+  readonly #region: Region;
   readonly #ribbons: TrafficRibbons;
   readonly #cars: Cars;
   readonly #bikes: BikeColumns;
@@ -82,7 +86,9 @@ export class CityScene {
   #selected: Selection | null = null;
   #lightDirection = new Vector3(0, 1, 0);
   #time = 0;
-  #risen = 0;
+  #transit: Transit | null = null;
+  #outside = false;
+  #shadowAge = 0;
   #last = 0;
   #frame = 0;
   #slowFrames = 0;
@@ -90,7 +96,7 @@ export class CityScene {
 
   constructor(options: SceneOptions) {
     this.#options = options;
-    const { canvas, model, lite } = options;
+    const { canvas, base, lite } = options;
     const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.toneMapping = NeutralToneMapping;
     renderer.shadowMap.enabled = true;
@@ -106,7 +112,7 @@ export class CityScene {
     this.#scene.fog = this.#fog;
     this.#scene.add(this.#sun, this.#sun.target, this.#fill);
 
-    this.#buildings = createBuildings(model.buildings);
+    this.#region = new Region(options);
     this.#ribbons = new TrafficRibbons(this.#trafficShown);
     this.#cars = new Cars(lite ? 900 : 2600);
     this.#bikes = new BikeColumns(320);
@@ -117,18 +123,16 @@ export class CityScene {
     this.#halo.visible = false;
     this.#halo.renderOrder = 10;
     this.#scene.add(
-      createGround(model),
+      this.#region.group,
       this.#ribbons.mesh,
-      this.#buildings,
-      createLandmarks(),
-      createTrees(model.trees, lite ? 2 : 1),
+      createLandmarks(base.hills.near),
       this.#cars.group,
       this.#bikes.group,
       this.#balloons.group,
       this.#dials.group,
       this.#halo,
     );
-    bakeOcclusion(renderer, this.#buildings, BUILT);
+    this.#region.paintShore(renderer);
 
     this.rig = new CameraRig(canvas);
     this.rig.onUserMove = options.onUserMove;
@@ -138,7 +142,6 @@ export class CityScene {
     this.#resize.observe(canvas);
     this.#fit();
     this.#listenForTaps(canvas);
-    if (options.reducedMotion) this.#risen = 1;
     this.#frame = requestAnimationFrame(this.#render);
   }
 
@@ -157,7 +160,23 @@ export class CityScene {
       const strength = Math.min(1, data.weather.windKmh / 30);
       uniforms.wind.value.set(Math.sin(towards) * strength, -Math.cos(towards) * strength);
     }
+    if ([data.buses, data.trains, data.longDistance, data.metro].some((list, i) => list !== [old.buses, old.trains, old.longDistance, old.metro][i])) {
+      this.#transit?.update(this.#vehicles());
+    }
     this.#renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Lines and tracks arrive after the first picture. Without them there are no vehicles. */
+  setNetwork(network: Network): void {
+    this.#transit = new Transit(network);
+    this.#scene.add(this.#transit.group);
+    this.setHidden(this.#hidden);
+    this.#transit.update(this.#vehicles());
+  }
+
+  #vehicles(): Vehicle[] {
+    const { buses = [], trains = [], longDistance = [], metro = [] } = this.#data;
+    return [...buses, ...trains, ...longDistance, ...metro];
   }
 
   setSun(sun: SunPosition): void {
@@ -184,6 +203,7 @@ export class CityScene {
     this.#balloons.group.visible = !layers.has('air');
     this.#dials.group.visible = !layers.has('parking');
     this.#cars.group.visible = !layers.has('traffic');
+    this.#transit?.setHidden({ bus: layers.has('buses'), rail: layers.has('rail') });
     this.#trafficShown.value = layers.has('traffic') ? 0 : 1;
     this.#renderer.shadowMap.needsUpdate = true;
   }
@@ -196,6 +216,22 @@ export class CityScene {
 
   select(selection: Selection | null): void {
     this.#selected = selection;
+    if (!selection) this.rig.follow(null);
+  }
+
+  /** Travels with a bus or a train until the visitor drags the map away. */
+  follow(id: string, onEnd: () => void): void {
+    const at = () => this.#transit?.positionOf(id) ?? null;
+    const start = at();
+    if (!start) return onEnd();
+    const { from } = this.rig.view;
+    const vehicle = this.#vehicles().find((v) => v.id === id);
+    const distance = vehicle?.mode === 'bus' ? 190 : 330;
+    void this.fly({ x: start.x, z: start.z, distance, from, pitch: 27 }, 1.6).then((arrived) => (arrived ? this.rig.follow(at, onEnd) : onEnd()));
+  }
+
+  stopFollowing(): void {
+    this.rig.follow(null);
   }
 
   /** Flies close to a selected thing, from the side the camera is already on. */
@@ -213,6 +249,7 @@ export class CityScene {
   dispose(): void {
     cancelAnimationFrame(this.#frame);
     this.#resize.disconnect();
+    this.#region.dispose();
     this.rig.controls.dispose();
     this.#renderer.dispose();
     this.#options.labels.replaceChildren();
@@ -232,10 +269,20 @@ export class CityScene {
 
     this.rig.tick(seconds);
     const { distance } = this.rig.view;
+    const { target } = this.rig.controls;
+    const { position } = this.rig.camera;
+    const grown = this.#region.tick(seconds, { eye: { x: position.x, z: position.z }, target: { x: target.x, z: target.z }, distance }, this.#renderer);
+    if (grown) this.#renderer.shadowMap.needsUpdate = true;
+    this.#checkCity(target.x, target.z);
+    this.#transit?.tick(seconds, Date.now(), distance);
+    this.#transit?.highlight(this.#selected && (this.#selected.layer === 'buses' || this.#selected.layer === 'rail') ? this.#selected.id : null);
+    if (distance < 1_500 && (this.#shadowAge += seconds) > SHADOW_SECONDS) {
+      this.#shadowAge = 0;
+      this.#renderer.shadowMap.needsUpdate = true;
+    }
     uniforms.lift.value = MathUtils.clamp((distance / 2600) ** 0.75, 0.55, 2.1);
     this.#fog.density = 0.62 / (distance + 5600);
 
-    this.#rise(seconds);
     if (this.#bikes.tick(seconds, still)) this.#renderer.shadowMap.needsUpdate = true;
     if (!still) this.#cars.tick(seconds);
     this.#balloons.tick(this.#time, still);
@@ -246,14 +293,12 @@ export class CityScene {
     this.#signs.tick(this.rig.camera, this.#size.x, this.#size.y);
   };
 
-  /** The model grows out of its base when it first appears. */
-  #rise(seconds: number): void {
-    if (this.#risen >= 1 && this.#buildings.userData.settled) return;
-    this.#risen = Math.min(1, this.#risen + seconds / RISE_SECONDS);
-    const eased = 1 - (1 - this.#risen) ** 4;
-    this.#buildings.scale.y = Math.max(0.001, eased) * this.#buildings.scale.x;
-    this.#buildings.userData.settled = this.#risen >= 1;
-    this.#renderer.shadowMap.needsUpdate = true;
+  #checkCity(x: number, z: number): void {
+    const [cityX, cityZ] = project(CITY_CENTRE.lon, CITY_CENTRE.lat);
+    const outside = Math.hypot(x - cityX, z - cityZ) > CITY_REACH_KM * 1_000 * (this.#outside ? 0.96 : 1);
+    if (outside === this.#outside) return;
+    this.#outside = outside;
+    this.#options.onLeaveCity(outside);
   }
 
   /**
@@ -262,7 +307,9 @@ export class CityScene {
    */
   #aimShadows(distance: number): void {
     const { target } = this.rig.controls;
-    const reach = MathUtils.clamp(distance * 1.05, 700, 5200);
+    const reach = MathUtils.clamp(distance * 1.05, 260, 5200);
+    // From very high up the shadows would only cover the middle of the picture.
+    this.#sun.shadow.intensity = 1 - MathUtils.smoothstep(distance, 8_000, 13_000);
     const shadow = this.#shadow;
     const moved = Math.hypot(target.x - shadow.x, target.z - shadow.z) > shadow.reach * 0.12;
     const zoomed = Math.abs(reach / (shadow.reach || 1) - 1) > 0.18;
@@ -348,6 +395,9 @@ export class CityScene {
       const [x, z] = project(place.lon, place.lat);
       return new Vector3(x, y, z);
     };
+    for (const { vehicle, x, z } of this.#transit?.visible() ?? []) {
+      yield { selection: { layer: vehicle.mode === 'bus' ? 'buses' : 'rail', id: vehicle.id }, foot: new Vector3(x, 0, z), top: new Vector3(x, 4 * lift, z) };
+    }
     if (!this.#hidden.has('air')) {
       for (const place of air) {
         const height = BALLOON_HEIGHT * Math.max(0.8, lift * 0.8);
@@ -373,6 +423,10 @@ export class CityScene {
     if (layer === 'traffic') {
       const middle = middleOfStretch(id);
       return middle && new Vector3(middle[0], 0, middle[1]);
+    }
+    if (layer === 'buses' || layer === 'rail') {
+      const at = this.#transit?.positionOf(id);
+      return at ? new Vector3(at.x, 0, at.z) : null;
     }
     const place = this.#data[layer]?.find((candidate) => candidate.id === id);
     if (!place) return null;

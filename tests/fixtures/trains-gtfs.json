@@ -1,0 +1,108 @@
+{
+ "capturedAt": "2026-12-23T17:38:45.107Z",
+ "answers": {
+  "/api/live?feed=cercanias-gtfs": {
+   "at": "1798047522",
+   "trains": [
+    {
+     "tripId": "4056X24077C2",
+     "stopId": "65000",
+     "latitude": 39.466305,
+     "longitude": -0.37739235,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24352C6",
+     "stopId": "65000",
+     "latitude": 39.465065,
+     "longitude": -0.37811995,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X84608C5",
+     "stopId": "65008",
+     "latitude": 39.62044,
+     "longitude": -0.3029739,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24354C6",
+     "stopId": "65000",
+     "latitude": 39.465065,
+     "longitude": -0.37811995,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24348C6",
+     "stopId": "65202",
+     "latitude": 39.748676,
+     "longitude": -0.2182452,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24351C6",
+     "stopId": "65202",
+     "latitude": 39.748676,
+     "longitude": -0.2182452,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24350C6",
+     "stopId": "65003",
+     "latitude": 39.49653,
+     "longitude": -0.32948256,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X76636C3",
+     "stopId": "66211",
+     "latitude": 39.461178,
+     "longitude": -0.46325022,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24083C2",
+     "stopId": "65000",
+     "latitude": 39.466305,
+     "longitude": -0.37739235,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X76633C3",
+     "stopId": "66211",
+     "latitude": 39.461178,
+     "longitude": -0.46325022,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24257C1",
+     "stopId": "69104",
+     "latitude": 39.177853,
+     "longitude": -0.26344925,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24252C1",
+     "stopId": "64201",
+     "latitude": 39.391975,
+     "longitude": -0.40236023,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24254C1",
+     "stopId": "69104",
+     "latitude": 39.177853,
+     "longitude": -0.26344925,
+     "timestamp": "1798047519"
+    },
+    {
+     "tripId": "4056X24267C1",
+     "stopId": "65000",
+     "latitude": 39.46634,
+     "longitude": -0.37753645,
+     "timestamp": "1798047519"
+    }
+   ]
+  }
+ }
+}

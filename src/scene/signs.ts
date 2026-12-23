@@ -1,9 +1,14 @@
 import { Vector3, type PerspectiveCamera } from 'three';
-import { ZONES } from '../domain/zones.ts';
-import { project } from './projection.ts';
+import { TOWNS, ZONES } from '../domain/zones.ts';
+import { project } from '../domain/projection.ts';
 
-const NEAR = 900;
-const FAR = 7500;
+/** Between which distances each kind of name is worth its space. */
+const NEIGHBOURHOOD = { near: 700, far: 7_000 };
+const TOWN: Record<1 | 2 | 3, { near: number; far: number }> = {
+  1: { near: 1_100, far: 90_000 },
+  2: { near: 1_100, far: 34_000 },
+  3: { near: 900, far: 17_000 },
+};
 const GAP_PX = 10;
 /** How often to look where the interface is: reading the layout every frame would be waste. */
 const COVER_EVERY_FRAMES = 20;
@@ -16,24 +21,28 @@ interface Box {
 }
 
 /**
- * Neighbourhood names as ceramic street signs. They are HTML, so they stay sharp at any zoom
+ * Names of neighbourhoods and towns as ceramic street signs. They are HTML, so they stay sharp at any zoom
  * and use the page's font. When two would overlap, the one closer to the camera stays,
  * and none goes under the panels of the interface.
  */
 export class Signs {
-  readonly #signs: { element: HTMLElement; at: Vector3; width: number; height: number }[];
+  readonly #signs: { element: HTMLElement; at: Vector3; width: number; height: number; near: number; far: number; rank: number }[];
   readonly #screen = new Vector3();
   #covered: Box[] = [];
   #frame = 0;
 
   constructor(container: HTMLElement) {
-    this.#signs = ZONES.map(({ name, lon, lat }) => {
+    const names = [
+      ...TOWNS.map((town) => ({ ...town, ...TOWN[town.rank], kind: 'sign town' })),
+      ...ZONES.map((zone) => ({ ...zone, ...NEIGHBOURHOOD, rank: 4, kind: 'sign' })),
+    ];
+    this.#signs = names.map(({ name, lon, lat, near, far, rank, kind }) => {
       const element = document.createElement('div');
-      element.className = 'sign';
+      element.className = kind;
       element.textContent = name;
       container.append(element);
       const [x, z] = project(lon, lat);
-      return { element, at: new Vector3(x, 60, z), width: element.offsetWidth, height: element.offsetHeight };
+      return { element, at: new Vector3(x, 60, z), width: element.offsetWidth, height: element.offsetHeight, near, far, rank };
     });
   }
 
@@ -42,12 +51,13 @@ export class Signs {
     const placed = [...this.#covered];
     const byDistance = this.#signs
       .map((sign) => ({ sign, distance: camera.position.distanceTo(sign.at) }))
-      .sort((a, b) => a.distance - b.distance);
+      // From far away importance decides who is named; from close by, distance does.
+      .sort((a, b) => a.distance * (0.5 + a.sign.rank * 0.5) - b.distance * (0.5 + b.sign.rank * 0.5));
     for (const { sign, distance } of byDistance) {
       const { x, y, z } = this.#screen.copy(sign.at).project(camera);
       const box = { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height, w: sign.width + GAP_PX, h: sign.height + GAP_PX };
       const visible =
-        z < 1 && distance > NEAR && distance < FAR && Math.abs(x) < 1 && Math.abs(y) < 1 &&
+        z < 1 && distance > sign.near && distance < sign.far && Math.abs(x) < 1 && Math.abs(y) < 1 &&
         !placed.some((other) => Math.abs(other.x - box.x) < (other.w + box.w) / 2 && Math.abs(other.y - other.h / 2 - (box.y - box.h / 2)) < (other.h + box.h) / 2);
       sign.element.classList.toggle('shown', visible);
       if (!visible) continue;

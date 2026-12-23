@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Network } from '../src/domain/timetable.ts';
 import type { Fetch } from '../src/resilience/http.ts';
 import type { ReadingStore, StoredReading } from '../src/resilience/store.ts';
 
@@ -9,6 +10,13 @@ export interface Fixture {
 
 export const readFixture = (sourceId: string): Fixture =>
   JSON.parse(readFileSync(new URL(`./fixtures/${sourceId}.json`, import.meta.url), 'utf8'));
+
+const readJson = (path: string) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'));
+
+/** The real lines and tracks that ship with the app. */
+export const network: Network = readJson('src/data/tracks.json');
+export const loadNetwork = async () => network;
+export const readTimetable = (name: 'metro' | 'trains') => readJson(`public/transit/${name}.json`);
 
 /** Answers from the recorded payloads; any URL that was not recorded is a test failure. */
 export const replay =

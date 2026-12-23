@@ -16,7 +16,7 @@ import {
 } from 'three';
 import type { AirLevel, AirReading, BikeStation, CarPark } from '../domain/model.ts';
 import { litMaterial, shadowMaterial, TILE, uniforms } from './materials.ts';
-import { project } from './projection.ts';
+import { project } from '../domain/projection.ts';
 
 export const TILE_HEIGHT = 7;
 const COLUMN_WIDTH = 15;

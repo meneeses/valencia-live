@@ -2,6 +2,11 @@ import { useEffect, useRef } from 'react';
 import type { Copy } from './i18n.ts';
 
 const SOURCES = [
+  ['City buses', 'EMT València, through the city’s map server', 'https://geoportal.valencia.es'],
+  ['Trains and timetable', 'Renfe Data (CC BY 4.0)', 'https://data.renfe.com'],
+  ['Metro and tram timetable', 'Metrovalencia (FGV)', 'https://www.metrovalencia.es'],
+  ['Weather warnings', '© AEMET', 'https://www.aemet.es/es/eltiempo/prediccion/avisos?k=val'],
+  ['Hills', 'Terrain Tiles (Mapzen, AWS): SRTM, EU-DEM, IGN', 'https://registry.opendata.aws/terrain-tiles/'],
   ['Buildings, streets, parks', 'OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap', 'https://www.openstreetmap.org/copyright'],
   ['Traffic, counts, parking, air, weather, trees', 'Ajuntament de València (CC BY 4.0)', 'https://opendata.vlci.valencia.es'],
   ['Valenbisi', 'JCDecaux (Licence Ouverte)', 'https://developer.jcdecaux.com/#/opendata/licence'],
@@ -32,6 +37,7 @@ export function About({ copy, onClose, onTour }: { copy: Copy; onClose: () => vo
         {copy.about.body.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
+        <p>{copy.about.warnings}</p>
         <p>{copy.about.keys}</p>
         <button type="button" className="wide" onClick={onTour}>
           {copy.tour.replay}

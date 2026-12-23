@@ -21,15 +21,20 @@ interface Flight {
   done: (arrived: boolean) => void;
 }
 
-const LIMITS = { minX: -4600, maxX: 5000, minZ: -3300, maxZ: 3200, near: 260, far: 9500 };
+/** The region with its edges out of sight: from Sagunto to the Albufera, from Betera to the sea. */
+const LIMITS = { minX: -15_500, maxX: 14_000, minZ: -26_500, maxZ: 20_500, near: 90, far: 46_000 };
+/** How far the visitor has to pull the map before it lets go of the vehicle it follows. */
+const LET_GO_METRES = 3;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 export class CameraRig {
-  readonly camera = new PerspectiveCamera(38, 1, 20, 90_000);
+  readonly camera = new PerspectiveCamera(38, 1, 20, 180_000);
   readonly controls: MapControls;
   readonly #keys = new Set<string>();
   #flight: Flight | null = null;
   #onUserMove: () => void = () => {};
+  #leader: (() => { x: number; z: number } | null) | null = null;
+  #onLetGo: () => void = () => {};
 
   constructor(canvas: HTMLCanvasElement) {
     const controls = new MapControls(this.camera, canvas);
@@ -53,6 +58,22 @@ export class CameraRig {
 
   set onUserMove(listener: () => void) {
     this.#onUserMove = listener;
+  }
+
+  /**
+   * Keeps the camera on something that moves. Turning and zooming still work; dragging the map
+   * away, or anything that flies the camera elsewhere, ends it.
+   */
+  follow(leader: (() => { x: number; z: number } | null) | null, onLetGo: () => void = () => {}): void {
+    this.#leader = leader;
+    this.#onLetGo = onLetGo;
+    this.controls.zoomToCursor = leader === null;
+  }
+
+  #letGo(): void {
+    const tell = this.#onLetGo;
+    this.follow(null);
+    tell();
   }
 
   get view(): View {
@@ -79,6 +100,7 @@ export class CameraRig {
   /** Resolves true on arrival, false when something else took over the camera. */
   flyTo(end: View, seconds: number, ease = easeInOut): Promise<boolean> {
     this.stop();
+    if (this.#leader) this.#letGo();
     if (seconds <= 0) {
       this.view = end;
       return Promise.resolve(true);
@@ -96,6 +118,18 @@ export class CameraRig {
   }
 
   tick(seconds: number): void {
+    this.#move(seconds);
+    const { camera, controls } = this;
+    // Tight planes keep the depth buffer precise at every height.
+    const distance = camera.position.distanceTo(controls.target);
+    const near = MathUtils.clamp(distance * 0.03, 3, 400);
+    if (Math.abs(near / camera.near - 1) > 0.1) {
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  #move(seconds: number): void {
     const flight = this.#flight;
     if (flight) {
       flight.elapsed += seconds;
@@ -115,9 +149,14 @@ export class CameraRig {
       }
       return;
     }
+    const { target } = this.controls;
+    const before = target.clone();
     this.#moveWithKeys(seconds);
     this.controls.update(seconds);
-    const { target } = this.controls;
+    if (this.#leader) {
+      if (target.distanceTo(before) > LET_GO_METRES) this.#letGo();
+      else this.#stayWithLeader(before);
+    }
     const bounded = new Vector3(
       MathUtils.clamp(target.x, LIMITS.minX, LIMITS.maxX),
       0,
@@ -125,6 +164,14 @@ export class CameraRig {
     );
     this.camera.position.add(bounded.clone().sub(target));
     target.copy(bounded);
+  }
+
+  #stayWithLeader(before: Vector3): void {
+    const at = this.#leader?.();
+    if (!at) return this.#letGo();
+    const step = new Vector3(at.x, 0, at.z).sub(before);
+    this.camera.position.add(step);
+    this.controls.target.copy(before).add(step);
   }
 
   readonly #onKey = (event: KeyboardEvent): void => {

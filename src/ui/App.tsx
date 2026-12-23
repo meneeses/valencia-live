@@ -3,9 +3,9 @@ import { city } from '../app.ts';
 import { todayAt } from '../domain/clock.ts';
 import { FEED_IDS } from '../domain/model.ts';
 import { summarise } from '../domain/summary.ts';
-import { ZONES } from '../domain/zones.ts';
+import { TOWNS, ZONES } from '../domain/zones.ts';
 import type { CityScene, LayerId, Selection } from '../scene/city-scene.ts';
-import { project } from '../scene/projection.ts';
+import { project } from '../domain/projection.ts';
 import type { CityState } from '../sources/catalog.ts';
 import { About } from './About.tsx';
 import { useCity, useMedia, useNow } from './hooks.ts';
@@ -18,7 +18,7 @@ import { homeView, playTour } from './tour.ts';
 // Needs the street network, which only matters once the 3D scene is there.
 const DetailCard = lazy(async () => ({ default: (await import('./DetailCard.tsx')).DetailCard }));
 
-const LAYERS: LayerId[] = ['bikes', 'traffic', 'air', 'parking'];
+const LAYERS: LayerId[] = ['buses', 'rail', 'bikes', 'traffic', 'air', 'parking'];
 const isPortrait = () => innerWidth < innerHeight;
 
 const firstLang = (): Lang => {
@@ -40,6 +40,8 @@ export function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  const [outside, setOutside] = useState(false);
+  const [following, setFollowing] = useState(false);
   const [ready, setReady] = useState(false);
   const scene = useRef<CityScene | null>(null);
   const panelOpen = panelChoice ?? wide;
@@ -67,10 +69,24 @@ export function App() {
 
   const pick = useCallback((next: Selection | null) => {
     setSelection(next);
+    setFollowing(false);
     if (next && !matchMedia('(min-width: 760px)').matches) setPanelChoice(false);
   }, []);
 
+  const follow = (id: string | null) => {
+    setFollowing(id !== null);
+    if (id === null) scene.current?.stopFollowing();
+    else scene.current?.follow(id, () => setFollowing(false));
+  };
+
   const goTo = (name: string): boolean => {
+    const town = TOWNS.find((t) => t.name === name);
+    if (town) {
+      const [x, z] = project(town.lon, town.lat);
+      void scene.current?.fly({ x, z, distance: town.rank === 1 ? 2400 : 1700, from: scene.current.rig.view.from, pitch: 30 }, 2.4);
+      setSelection(null);
+      return true;
+    }
     const zone = ZONES.find((z) => z.name === name);
     if (zone) {
       const [x, z] = project(zone.lon, zone.lat);
@@ -90,8 +106,9 @@ export function App() {
   };
 
   const lightAt = chosenLight === null ? now : todayAt(chosenLight, now);
-  const liveFeeds = FEED_IDS.filter((id) => state[id].reading?.origin === 'live').length;
-  const troubled = FEED_IDS.some((id) => state[id].onFallback || (state[id].reading && state[id].reading.origin !== 'live'));
+  const feedIds = FEED_IDS.filter((id) => state[id].sources.length > 0);
+  const liveFeeds = feedIds.filter((id) => state[id].reading?.origin === 'live').length;
+  const troubled = feedIds.some((id) => state[id].onFallback || (state[id].reading && state[id].reading.origin !== 'live'));
 
   return (
     <>
@@ -104,6 +121,7 @@ export function App() {
         onFailed={() => setFailed(true)}
         onSelect={pick}
         onUserMove={() => setTourStep(null)}
+        onLeaveCity={setOutside}
       />
       {!ready && <p className="loading" role="status">{failed ? copy.mapFailed : copy.loading}</p>}
 
@@ -113,8 +131,8 @@ export function App() {
         <nav className="corner">
           <Finder copy={copy} state={state} onGo={goTo} />
           <button type="button" className="chip sources-chip" aria-expanded={panelOpen} onClick={() => setPanelChoice(!panelOpen)}>
-            <Lamp tone={liveFeeds === 0 ? 'bad' : troubled || liveFeeds < FEED_IDS.length ? 'warn' : 'good'} />
-            <span>{copy.panel.title}</span> <b>{liveFeeds}/{FEED_IDS.length}</b>
+            <Lamp tone={liveFeeds === 0 ? 'bad' : troubled || liveFeeds < feedIds.length ? 'warn' : 'good'} />
+            <span>{copy.panel.title}</span> <b>{liveFeeds}/{feedIds.length}</b>
           </button>
           <button type="button" className="chip" onClick={() => setAboutOpen(true)}>
             {copy.about.open}
@@ -126,7 +144,7 @@ export function App() {
 
         {panelOpen && <SourcesPanel copy={copy} state={state} onClose={() => setPanelChoice(false)} />}
         <Suspense>
-          {selection && <DetailCard copy={copy} state={state} selection={selection} onClose={() => setSelection(null)} />}
+          {selection && <DetailCard copy={copy} state={state} selection={selection} following={following} onFollow={follow} onClose={() => pick(null)} />}
         </Suspense>
 
         {tourStep !== null && (
@@ -139,12 +157,13 @@ export function App() {
         )}
 
         <footer className="tools">
-          <Layers copy={copy} hidden={hidden} onChange={setHidden} />
+          {outside && tourStep === null && <p className="outside" role="status">{copy.outside}</p>}
+          <Layers copy={copy} hidden={hidden} buses={state.buses.reading?.data.length ?? 0} onChange={setHidden} />
           <LightSlider copy={copy} now={now} chosen={chosenLight} onChange={setChosenLight} />
         </footer>
         <p className="credits">
           © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://www.openmaptiles.org/">OpenMapTiles</a>,{' '}
-          <a href="https://opendata.vlci.valencia.es">Ajuntament de València</a> (CC BY 4.0), JCDecaux, <a href="https://citybik.es">CityBikes</a>,{' '}
+          <a href="https://opendata.vlci.valencia.es">Ajuntament de València</a> (CC BY 4.0), EMT, <a href="https://data.renfe.com">Renfe</a>, FGV, © AEMET, JCDecaux, <a href="https://citybik.es">CityBikes</a>,{' '}
           <a href="https://open-meteo.com">Open-Meteo</a>. <a href="https://devmeneses.com">João Meneses</a>
         </p>
       </main>
@@ -182,9 +201,22 @@ function Headline({ copy, state }: { copy: Copy; state: CityState }) {
         {warning && <p className="warning">{warning}</p>}
         <p className="summary">{text || (tried ? copy.noData : copy.connecting)}</p>
       </div>
+      <Warnings copy={copy} state={state} />
       {weather.reading && <p className="weather">{copy.weather(weather.reading.data.temperatureC, weather.reading.data.windKmh)}</p>}
     </header>
   );
+}
+
+/** Repeats the official warnings, plainly: what, where, until when, and where to read more. */
+function Warnings({ copy, state }: { copy: Copy; state: CityState }) {
+  const now = useNow(60_000);
+  const inForce = state.warnings.reading?.data.filter((warning) => warning.to > now).slice(0, 2) ?? [];
+  return inForce.map((warning) => (
+    <p key={`${warning.zone}${warning.phenomenon}${warning.from}`} className="official" data-level={warning.level}>
+      {copy.warning(copy.warningLevel[warning.level], warning.phenomenon, warning.zone, longDate(warning.to, document.documentElement.lang))}{' '}
+      <a href="https://www.aemet.es/es/eltiempo/prediccion/avisos?k=val">{copy.warningMore}</a>
+    </p>
+  ));
 }
 
 /** Says out loud when the summary rests on something other than live data. */
@@ -206,12 +238,14 @@ const sinceWhen = (timeMs: number, lang: string) => (Date.now() - timeMs < 12 * 
 const longDate = (timeMs: number, lang: string) =>
   new Date(timeMs).toLocaleString(lang === 'es' ? 'es-ES' : 'en-GB', { timeZone: 'Europe/Madrid', dateStyle: 'long', timeStyle: 'short' });
 
-function Layers({ copy, hidden, onChange }: { copy: Copy; hidden: ReadonlySet<LayerId>; onChange: (hidden: ReadonlySet<LayerId>) => void }) {
+function Layers({ copy, hidden, buses, onChange }: { copy: Copy; hidden: ReadonlySet<LayerId>; buses: number; onChange: (hidden: ReadonlySet<LayerId>) => void }) {
   return (
     <fieldset className="tile layers">
       <legend className="visually-hidden">{copy.layers.title}</legend>
-      {LAYERS.map((layer) => (
-        <label key={layer} title={copy.legend[layer]}>
+      {LAYERS.map((layer) => {
+        const legend = layer === 'buses' ? copy.legend.buses(buses) : copy.legend[layer];
+        return (
+        <label key={layer} title={legend}>
           <input
             type="checkbox"
             checked={!hidden.has(layer)}
@@ -225,10 +259,11 @@ function Layers({ copy, hidden, onChange }: { copy: Copy; hidden: ReadonlySet<La
           <i data-layer={layer} aria-hidden="true" />
           <span>
             {copy.layers[layer]}
-            <small>{copy.legend[layer]}</small>
+            <small>{legend}</small>
           </span>
         </label>
-      ))}
+        );
+      })}
     </fieldset>
   );
 }
@@ -239,7 +274,7 @@ function Finder({ copy, state, onGo }: { copy: Copy; state: CityState; onGo: (na
   const { bikes, parking, air, traffic } = state;
   const names = useMemo(() => {
     const places = [bikes, parking, air, traffic].flatMap((feed) => feed.reading?.data.map((place) => place.name) ?? []);
-    return [...new Set([...ZONES.map((zone) => zone.name), ...places])];
+    return [...new Set([...TOWNS.map((town) => town.name), ...ZONES.map((zone) => zone.name), ...places])];
   }, [bikes.reading, parking.reading, air.reading, traffic.reading]);
   const go = (name: string) => {
     if (onGo(name)) setText('');

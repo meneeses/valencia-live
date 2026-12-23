@@ -5,12 +5,12 @@ import type { FeedState } from '../resilience/feed.ts';
 import type { JournalEntry } from '../resilience/journal.ts';
 import type { OutageMode } from '../resilience/outage.ts';
 import type { SourceHealth } from '../resilience/source.ts';
-import type { CityState } from '../sources/catalog.ts';
+import { isTimetable, type CityState } from '../sources/catalog.ts';
 import { useNow } from './hooks.ts';
 import type { Copy } from './i18n.ts';
 
 const MODES: OutageMode[] = ['cut', 'hang', 'garbage'];
-type Tone = 'good' | 'warn' | 'bad' | 'idle';
+type Tone = 'good' | 'warn' | 'bad' | 'idle' | 'plan';
 
 export function SourcesPanel({ copy, state, onClose }: { copy: Copy; state: CityState; onClose: () => void }) {
   const now = useNow();
@@ -41,7 +41,7 @@ export function SourcesPanel({ copy, state, onClose }: { copy: Copy; state: City
       <p className="intro">{copy.panel.intro}</p>
 
       <ul className="feeds">
-        {FEED_IDS.map((id) => (
+        {FEED_IDS.filter((id) => state[id].sources.length > 0).map((id) => (
           <FeedRow key={id} id={id} feed={state[id]} copy={copy} now={now} onToggle={toggle} />
         ))}
       </ul>
@@ -86,7 +86,7 @@ interface RowProps {
 function FeedRow({ id, feed, copy, now, onToggle }: RowProps) {
   const { reading } = feed;
   const only = feed.sources.length === 1 ? feed.sources[0]! : null;
-  const tone: Tone = !reading ? 'idle' : reading.origin !== 'live' ? 'bad' : feed.onFallback ? 'warn' : 'good';
+  const tone: Tone = !reading ? 'idle' : reading.origin !== 'live' ? 'bad' : feed.onFallback ? 'warn' : isTimetable(reading.sourceId) ? 'plan' : 'good';
   const age = reading && reading.origin !== 'snapshot' ? copy.age((now - (reading.observedAt ?? reading.fetchedAt)) / 1000) : null;
   return (
     <li className="feed">
@@ -95,7 +95,7 @@ function FeedRow({ id, feed, copy, now, onToggle }: RowProps) {
         <strong>{copy.feeds[id]}</strong>
         {only && only.retryAt === null && only.latencyMs !== null && <span className="feed-latency">{copy.panel.answeredIn(only.latencyMs)}</span>}
         <span className="feed-age" data-origin={reading?.origin} title={copy.panel.ageHint}>
-          {reading ? (reading.origin === 'live' ? age : [copy.panel[reading.origin], age].filter(Boolean).join(', ')) : copy.panel.waiting}
+          {reading ? (reading.origin === 'live' ? (isTimetable(reading.sourceId) ? copy.panel.timetable : age) : [copy.panel[reading.origin], age].filter(Boolean).join(', ')) : copy.panel.waiting}
         </span>
         {only && <Plug source={only} copy={copy} feedName={copy.feeds[id]} onToggle={onToggle} />}
       </div>

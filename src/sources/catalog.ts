@@ -5,13 +5,18 @@ import { Outages, type OutageMode } from '../resilience/outage.ts';
 import { poll, type PageVisibility, type Poller } from '../resilience/poller.ts';
 import { Source, type SourceAdapter, type SourcePolicy } from '../resilience/source.ts';
 import type { ReadingStore, StoredReading } from '../resilience/store.ts';
+import type { Network } from '../domain/timetable.ts';
 import { airFromCity } from './air-city.ts';
 import { bikesFromCitybikes } from './bikes-citybikes.ts';
 import { bikesFromJcdecaux } from './bikes-jcdecaux.ts';
+import { busesFromEmt } from './buses-emt.ts';
 import { flowFromCity } from './flow-city.ts';
 import { airFromOpenMeteo, weatherFromOpenMeteo } from './open-meteo.ts';
 import { parkingFromCity } from './parking-city.ts';
+import { metroFromTimetable, trainsFromTimetable } from './timetables.ts';
 import { trafficFromCity } from './traffic-city.ts';
+import { longDistanceFromRenfe, trainsFromGtfs, trainsFromRenfe } from './trains-renfe.ts';
+import { warningsFromAemet } from './warnings-aemet.ts';
 import { weatherFromCity } from './weather-city.ts';
 
 /**
@@ -32,18 +37,39 @@ interface FeedSpec<T> {
   adapters: SourceAdapter<T>[];
 }
 
-export const createSpecs = (): { [Id in FeedId]: FeedSpec<CityData[Id]> } => ({
+export interface SpecOptions {
+  /** Address of the proxy in api/live.ts, or null on a host that only serves files. */
+  api: string | null;
+  /** Where the app's own files are. */
+  base: string;
+  /** Lines and tracks: a large file that only the transit layers need. */
+  loadNetwork: () => Promise<Network>;
+}
+
+/** These say where something should be, not where it is. The interface never calls them live. */
+export const isTimetable = (sourceId: string): boolean => sourceId.endsWith('-timetable');
+
+export const createSpecs = ({ api, base, loadNetwork }: SpecOptions): { [Id in FeedId]: FeedSpec<CityData[Id]> } => ({
   bikes: { intervalMs: 60_000, adapters: [bikesFromJcdecaux(), bikesFromCitybikes()] },
   traffic: { intervalMs: 90_000, adapters: [trafficFromCity()] },
   flow: { intervalMs: 120_000, adapters: [flowFromCity()] },
   air: { intervalMs: 600_000, adapters: [airFromCity(), airFromOpenMeteo()] },
   weather: { intervalMs: 600_000, adapters: [weatherFromCity(), weatherFromOpenMeteo()] },
   parking: { intervalMs: 120_000, adapters: [parkingFromCity()] },
+  buses: { intervalMs: 20_000, adapters: [busesFromEmt(loadNetwork)] },
+  trains: {
+    intervalMs: 30_000,
+    adapters: [...(api ? [trainsFromRenfe(api, loadNetwork), trainsFromGtfs(api, loadNetwork)] : []), trainsFromTimetable(base, loadNetwork)],
+  },
+  longDistance: { intervalMs: 30_000, adapters: api ? [longDistanceFromRenfe(api, loadNetwork)] : [] },
+  metro: { intervalMs: 120_000, adapters: [metroFromTimetable(base, loadNetwork)] },
+  warnings: { intervalMs: 900_000, adapters: api ? [warningsFromAemet(api)] : [] },
 });
 
 export type CityFeeds = { [Id in FeedId]: Feed<CityData[Id]> };
 export type CityState = { [Id in FeedId]: FeedState<CityData[Id]> };
-export type Snapshot = { [Id in FeedId]: StoredReading<CityData[Id]> };
+/** Vehicles are not in it: a saved copy of where a bus was last week helps nobody. */
+export type Snapshot = { [Id in FeedId]?: StoredReading<CityData[Id]> };
 
 export interface City {
   feeds: CityFeeds;
@@ -58,9 +84,9 @@ export interface City {
   start(page: PageVisibility): () => void;
 }
 
-export function createCity(deps: { fetch: Fetch; store: ReadingStore; loadSnapshot: () => Promise<Snapshot> }): City {
+export function createCity(deps: { fetch: Fetch; store: ReadingStore; loadSnapshot: () => Promise<Snapshot>; specs: SpecOptions }): City {
   const outages = new Outages();
-  const specs = createSpecs();
+  const specs = createSpecs(deps.specs);
   const sources = new Map<string, { source: Source<unknown>; feedId: FeedId }>();
   const pollers = new Map<FeedId, Poller>();
 
@@ -74,7 +100,11 @@ export function createCity(deps: { fetch: Fetch; store: ReadingStore; loadSnapsh
       sources: list,
       intervalMs: spec.intervalMs,
       store: deps.store,
-      loadSnapshot: async () => (await deps.loadSnapshot())[id],
+      loadSnapshot: async () => {
+        const saved = (await deps.loadSnapshot())[id];
+        if (!saved) throw new Error(`No saved copy of ${id}`);
+        return saved;
+      },
     });
     for (const source of list) sources.set(source.id, { source, feedId: id });
     return feed;
@@ -87,6 +117,11 @@ export function createCity(deps: { fetch: Fetch; store: ReadingStore; loadSnapsh
     air: build('air'),
     weather: build('weather'),
     parking: build('parking'),
+    buses: build('buses'),
+    trains: build('trains'),
+    longDistance: build('longDistance'),
+    metro: build('metro'),
+    warnings: build('warnings'),
   };
 
   const wake = (sourceId: string) => {
@@ -107,7 +142,8 @@ export function createCity(deps: { fetch: Fetch; store: ReadingStore; loadSnapsh
       wake(sourceId);
     },
     start(page) {
-      for (const id of FEED_IDS) pollers.set(id, poll(feeds[id], page));
+      // A feed without sources has nobody to ask.
+      for (const id of FEED_IDS) if (specs[id].adapters.length) pollers.set(id, poll(feeds[id], page));
       return () => pollers.forEach((poller) => poller.stop());
     },
   };
