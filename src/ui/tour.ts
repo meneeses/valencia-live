@@ -14,8 +14,8 @@ interface Stop {
 
 const stops = (portrait: boolean): Stop[] => [
   { view: { x: 1080, z: 1130, distance: 820, from: 10, pitch: 20 }, seconds: 4.5 },
-  { view: { x: -820, z: -120, distance: 900, from: 320, pitch: 26 }, seconds: 5 },
-  { view: { x: -300, z: 450, distance: 1700, from: 305, pitch: 34 }, seconds: 4 },
+  { view: { x: 760, z: 780, distance: 1150, from: 300, pitch: 17 }, seconds: 5 },
+  { view: { x: -250, z: 420, distance: 1900, from: 312, pitch: 32 }, seconds: 4 },
   { view: homeView(portrait), seconds: 5 },
 ];
 

@@ -34,11 +34,14 @@ export function createLandmarks(): Group {
   const bays = 15;
   for (let i = 0; i <= bays; i++) {
     const at = (i / bays - 0.5) * 226;
-    const rib = new BoxGeometry(3.4, 52, 5).translate(at, 26, -31);
+    const rib = new BoxGeometry(3.4, 52, 5).translate(at, 26, -39);
     const strut = new BoxGeometry(3, 5, 78).rotateX(0.34).translate(at, 38, 6);
     const foot = new BoxGeometry(3, 28, 5).translate(at, 13, 43);
     for (const piece of [rib, strut, foot]) put(parts.white, piece, 1291, 1251, 41);
   }
+  // The river side is one glass wall in a white lattice.
+  for (let i = 1; i < bays * 3; i++) put(parts.white, new BoxGeometry(0.9, 46, 1.2).translate((i / (bays * 3) - 0.5) * 226, 23, -37.6), 1291, 1251, 41);
+  for (const y of [9, 18, 27, 36, 45]) put(parts.white, new BoxGeometry(226, 1.1, 1.4).translate(0, y, -37.8), 1291, 1251, 41);
   put(parts.glass, wedge(222, 74, 24, 46), 1291, 1251, 41);
 
   // L'Umbracle: a colonnade of thin arches.
@@ -76,7 +79,7 @@ export function createLandmarks(): Group {
 
 const materials = () => ({
   white: litMaterial('landmark-white', { color: '#fbf8f0', side: 2 }, { emissive: 'totalEmissiveRadiance += vec3(0.75, 0.80, 1.0) * uNight * 0.38;' }),
-  glass: litMaterial('landmark-glass', { color: '#54788f', side: 2 }, { emissive: 'totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * uNight * 0.55;' }),
+  glass: litMaterial('landmark-glass', { color: '#6d97ab', side: 2 }, { emissive: 'totalEmissiveRadiance += vec3(1.0, 0.72, 0.38) * uNight * 0.55;' }),
   blue: litMaterial('landmark-blue', { color: '#2f62b8', side: 2 }, { emissive: 'totalEmissiveRadiance += vec3(0.12, 0.28, 0.75) * uNight * 0.5;' }),
   stone: litMaterial('landmark-stone', { color: '#d9c3a0' }, { emissive: 'totalEmissiveRadiance += vec3(1.0, 0.66, 0.32) * uNight * 0.45;' }),
 });

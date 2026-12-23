@@ -87,14 +87,14 @@ function FeedRow({ id, feed, copy, now, onToggle }: RowProps) {
   const { reading } = feed;
   const only = feed.sources.length === 1 ? feed.sources[0]! : null;
   const tone: Tone = !reading ? 'idle' : reading.origin !== 'live' ? 'bad' : feed.onFallback ? 'warn' : 'good';
-  const age = reading && reading.origin !== 'snapshot' ? copy.age((now - reading.fetchedAt) / 1000) : null;
+  const age = reading && reading.origin !== 'snapshot' ? copy.age((now - (reading.observedAt ?? reading.fetchedAt)) / 1000) : null;
   return (
     <li className="feed">
       <div className="feed-head" title={only ? copy.sources[only.id] : undefined}>
         <Lamp tone={tone} />
         <strong>{copy.feeds[id]}</strong>
         {only && only.retryAt === null && only.latencyMs !== null && <span className="feed-latency">{copy.panel.answeredIn(only.latencyMs)}</span>}
-        <span className="feed-age" data-origin={reading?.origin}>
+        <span className="feed-age" data-origin={reading?.origin} title={copy.panel.ageHint}>
           {reading ? (reading.origin === 'live' ? age : [copy.panel[reading.origin], age].filter(Boolean).join(', ')) : copy.panel.waiting}
         </span>
         {only && <Plug source={only} copy={copy} feedName={copy.feeds[id]} onToggle={onToggle} />}

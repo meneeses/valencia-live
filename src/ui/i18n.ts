@@ -15,6 +15,7 @@ const sentence = (parts: (string | null)[], and: string): string => {
 
 const en = {
   tagline: 'live',
+  notLive: 'not live',
   summary: (s: Summary) =>
     sentence(
       [
@@ -43,15 +44,13 @@ const en = {
   } as Record<string, string>,
   panel: {
     title: 'Sources',
-    healthy: (up: number, all: number) => (up === all ? 'All feeds are live' : `${up} of ${all} feeds are live`),
     intro: 'Pull a plug and watch the city cope.',
-    open: 'Show the sources',
     close: 'Hide the sources',
     live: 'live',
     held: 'last good data',
     snapshot: 'saved copy',
     waiting: 'no data yet',
-    via: (source: string) => `from ${source}`,
+    ageHint: 'Age of the measurement, or of the answer when the provider gives no time',
     standby: 'on standby',
     asking: 'asking',
     trying: (n: number) => `failed ${n}×, trying again`,
@@ -109,7 +108,7 @@ const en = {
     open: 'About',
     title: 'About this model',
     body: [
-      'Buildings, streets and trees are the real ones. The light follows the real sun. Bikes, traffic, air, weather and parking come from public services while you watch.',
+      'Buildings and streets are the real ones, and so are the trees, one in eight of those the city keeps on file. The light follows the real sun. Bikes, traffic, air, weather and parking come from public services while you watch.',
       'There are as many cars as the counters under the asphalt suggest, but where each one drives is invented, and they move three times faster than life.',
       'Services fail. Each source here has a timeout, retries, a circuit breaker and, where one exists, a stand-in. When all of that fails the city keeps its last good data and says how old it is.',
     ],
@@ -128,6 +127,7 @@ export type Copy = typeof en;
 
 const es: Copy = {
   tagline: 'en directo',
+  notLive: 'sin directo',
   summary: (s) =>
     sentence(
       [
@@ -156,15 +156,13 @@ const es: Copy = {
   },
   panel: {
     title: 'Fuentes',
-    healthy: (up, all) => (up === all ? 'Todos los datos en directo' : `${up} de ${all} datos en directo`),
     intro: 'Desenchufa una y mira cómo aguanta la ciudad.',
-    open: 'Ver las fuentes',
     close: 'Ocultar las fuentes',
     live: 'en directo',
     held: 'último dato bueno',
     snapshot: 'copia guardada',
     waiting: 'sin datos todavía',
-    via: (source) => `de ${source}`,
+    ageHint: 'Antigüedad de la medición, o de la respuesta si el proveedor no da la hora',
     standby: 'en reserva',
     asking: 'preguntando',
     trying: (n) => `${n} fallos, reintentando`,
@@ -219,10 +217,10 @@ const es: Copy = {
     steps: ['Esto es Valencia en este momento.', 'Cada columna es una estación de bicis. Un azulejo, una bici.', 'El color de las calles es el tráfico que publica el Ayuntamiento.', 'Arrastra, acércate y toca lo que quieras.'],
   },
   about: {
-    open: 'Acerca de',
+    open: 'Info',
     title: 'Sobre esta maqueta',
     body: [
-      'Los edificios, las calles y los árboles son los reales. La luz sigue al sol de verdad. Bicis, tráfico, aire, tiempo y aparcamiento llegan de servicios públicos mientras miras.',
+      'Los edificios y las calles son los reales, y los árboles también, uno de cada ocho de los que el Ayuntamiento tiene registrados. La luz sigue al sol de verdad. Bicis, tráfico, aire, tiempo y aparcamiento llegan de servicios públicos mientras miras.',
       'Hay tantos coches como sugieren los contadores bajo el asfalto, pero por dónde va cada uno es inventado, y se mueven tres veces más rápido que en la realidad.',
       'Los servicios fallan. Aquí cada fuente tiene un tiempo límite, reintentos, un cortacircuitos y, si existe, una suplente. Si todo eso falla, la ciudad conserva el último dato bueno y dice cuánto tiempo tiene.',
     ],

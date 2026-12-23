@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { city } from '../app.ts';
 import { todayAt } from '../domain/clock.ts';
 import { FEED_IDS } from '../domain/model.ts';
@@ -8,13 +8,15 @@ import type { CityScene, LayerId, Selection } from '../scene/city-scene.ts';
 import { project } from '../scene/projection.ts';
 import type { CityState } from '../sources/catalog.ts';
 import { About } from './About.tsx';
-import { DetailCard } from './DetailCard.tsx';
 import { useCity, useMedia, useNow } from './hooks.ts';
 import { COPY, type Copy, type Lang } from './i18n.ts';
 import { LightSlider } from './LightSlider.tsx';
 import { clock, Lamp, SourcesPanel } from './SourcesPanel.tsx';
 import { Stage } from './Stage.tsx';
 import { homeView, playTour } from './tour.ts';
+
+// Needs the street network, which only matters once the 3D scene is there.
+const DetailCard = lazy(async () => ({ default: (await import('./DetailCard.tsx')).DetailCard }));
 
 const LAYERS: LayerId[] = ['bikes', 'traffic', 'air', 'parking'];
 const isPortrait = () => innerWidth < innerHeight;
@@ -123,7 +125,9 @@ export function App() {
         </nav>
 
         {panelOpen && <SourcesPanel copy={copy} state={state} onClose={() => setPanelChoice(false)} />}
-        {selection && <DetailCard copy={copy} state={state} selection={selection} onClose={() => setSelection(null)} />}
+        <Suspense>
+          {selection && <DetailCard copy={copy} state={state} selection={selection} onClose={() => setSelection(null)} />}
+        </Suspense>
 
         {tourStep !== null && (
           <div className="caption" role="status">
@@ -167,11 +171,12 @@ function Headline({ copy, state }: { copy: Copy; state: CityState }) {
     [copy, bikes.reading, traffic.reading, air.reading],
   );
   const warning = warningFor(copy, state);
+  const live = FEED_IDS.some((id) => state[id].reading?.origin === 'live') || warning === null;
   const tried = FEED_IDS.every((id) => !state[id].refreshing);
   return (
     <header className="tile headline">
       <h1>
-        València <em>{copy.tagline}</em>
+        València <em data-live={live}>{live ? copy.tagline : copy.notLive}</em>
       </h1>
       <div role="status">
         {warning && <p className="warning">{warning}</p>}

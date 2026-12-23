@@ -20,6 +20,7 @@
     "city:fetch": "node scripts/city-fetch.mjs",
     "city:build": "node scripts/city-build.mjs",
     "capture": "node scripts/capture.ts",
+    "shots": "node scripts/screenshots.ts",
     "city:network": "node scripts/city-network.mjs"
   },
   "dependencies": {
