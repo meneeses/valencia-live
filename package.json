@@ -1,0 +1,46 @@
+{
+  "name": "valencia-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A live 3D model of Valencia that keeps working when its data sources do not.",
+  "author": "João Meneses (https://devmeneses.com)",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:live": "node --experimental-strip-types scripts/check-live.ts",
+    "city:fetch": "node scripts/city-fetch.mjs",
+    "city:build": "node scripts/city-build.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "valibot": "^1.6.0"
+  },
+  "devDependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "clipper-lib": "^6.4.2",
+    "earcut": "^3.3.0",
+    "pbf": "^5.2.1",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
