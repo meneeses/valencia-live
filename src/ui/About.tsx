@@ -1,0 +1,53 @@
+import { useEffect, useRef } from 'react';
+import type { Copy } from './i18n.ts';
+
+const SOURCES = [
+  ['Buildings, streets, parks', 'OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap', 'https://www.openstreetmap.org/copyright'],
+  ['Traffic, counts, parking, air, weather, trees', 'Ajuntament de València (CC BY 4.0)', 'https://opendata.vlci.valencia.es'],
+  ['Valenbisi', 'JCDecaux (Licence Ouverte)', 'https://developer.jcdecaux.com/#/opendata/licence'],
+  ['Valenbisi, stand-in', 'CityBikes', 'https://citybik.es'],
+  ['Air and weather, stand-in', 'Open-Meteo, CAMS (CC BY 4.0)', 'https://open-meteo.com/en/licence'],
+] as const;
+
+export function About({ copy, onClose, onTour }: { copy: Copy; onClose: () => void; onTour: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="tile about"
+      aria-labelledby="about-title"
+      onClose={onClose}
+      onClick={(event) => event.target === dialog.current && dialog.current.close()}
+    >
+      <div>
+        <header>
+          <h2 id="about-title">{copy.about.title}</h2>
+          <button type="button" className="quiet" onClick={() => dialog.current?.close()} aria-label={copy.close}>
+            ×
+          </button>
+        </header>
+        {copy.about.body.map((paragraph) => (
+          <p key={paragraph}>{paragraph}</p>
+        ))}
+        <p>{copy.about.keys}</p>
+        <button type="button" className="wide" onClick={onTour}>
+          {copy.tour.replay}
+        </button>
+        <h3>{copy.about.data}</h3>
+        <ul>
+          {SOURCES.map(([what, who, href]) => (
+            <li key={what}>
+              {what}: <a href={href}>{who}</a>
+            </li>
+          ))}
+        </ul>
+        <p className="by">
+          {copy.about.by} <a href="https://devmeneses.com">João Meneses</a>. <a href="https://github.com/meneeses">{copy.about.code}</a>
+        </p>
+      </div>
+    </dialog>
+  );
+}
