@@ -70,11 +70,29 @@ Há dois níveis. O arquivo base tem o contorno de tudo (cerca de 400 KB), com a
 
 Um bug que vale contar: as janelas tremiam. O shader calculava a posição ao longo da parede a partir da direção dela, e um erro mínimo na direção, multiplicado por quilômetros de distância da origem, virava metros. A solução foi gravar em cada vértice quantos metros ele está do começo do contorno (`measureWalls`, em `region-model.ts`).
 
-## 15. O que você mudaria ou o que é fraco aqui?
+## 15. Por que os rios aparecem secos?
+
+Porque quase sempre estão secos. O Palancia em Sagunto, a Rambla del Poio entre Catarroja e Massanassa, o Carraixet e quase todo o novo canal do Turia só levam água depois de chuva forte. Desenhar um rio cheio seria errado e, ao lado dos povoados atingidos pela enchente de outubro de 2024, de mau gosto.
+
+A regra está em `scripts/region-build.mjs` (`isDry`): se o OpenStreetMap marca o leito como intermitente, ele vira cascalho com juncos. Em alguns trechos só a linha central tem a marca; aí o leito herda da linha, menos quando está quase no nível do mar, onde a foz tem água parada. Fica água no Turia rio acima, nos canais e nas fozes.
+
+Conferi com o plano hidrológico da Confederación Hidrográfica del Júcar (anexo 7, link no README), que classifica o Palancia de Sagunto ao mar e o Carraixet como ocasionais ou episódicos. Do Poio há artigos que o tratam como efêmero. Do novo canal do Turia só tenho a marca do mapa.
+
+## 16. Como as ruas sobem o morro?
+
+O relevo é uma grade de 100 m. Se eu só levantasse os vértices das ruas, um triângulo grande atravessaria o morro. `drape` (`src/scene/drape.ts`) corta cada triângulo nas dobras da grade, então o chão coincide com o relevo em todos os pontos. `heightAt` é a mesma função para trilhos, trens, placas e câmera, e o teste compara as duas coisas.
+
+Os prédios são desenhados antes do chão. Assim a placa de vídeo descarta o chão escondido atrás deles, e as vistas baixas da cidade voltaram a 60 quadros por segundo.
+
+## 17. Como a câmera segue um veículo sem perdê-lo atrás de um prédio?
+
+A câmera fica atrás dele, a uma distância que depende do comprimento do veículo. O shader dos prédios e das árvores descarta os pixels dentro de um cone entre a câmera e o veículo (`GIVE_WAY`, em `src/scene/materials.ts`). Se o usuário mexe no zoom, a aproximação automática para, mas o seguimento continua.
+
+## 18. O que você mudaria ou o que é fraco aqui?
 
 - Se a fonte principal trava em vez de cair, a reserva demora até uns 20 segundos para entrar, porque antes há três timeouts de 6 segundos. A saída seria uma chamada paralela depois de um ou dois segundos ("hedged request"), com mais carga sobre serviços gratuitos.
 - A cena 3D e os componentes não têm teste automatizado. O que tem teste é a lógica: resiliência, adaptadores, domínio e o arquivo da cidade.
-- O mapa em vivo da Renfe e a camada da EMT são públicos, mas não achei os dois listados com termos de uso. Podem mudar sem aviso; por isso há reserva para os trens. Para os ônibus não há.
+- O mapa em vivo da Renfe e a camada da EMT são públicos, mas não achei termos de reutilização para eles, nem para o horário da Metrovalencia (os links estão no README). Podem mudar sem aviso; por isso há reserva para os trens. Para os ônibus não há.
 - Só uma parte dos ônibus informa a posição. A tela mostra quantos.
 - O estado do tráfego vem sem horário. A tela diz isso, mas não dá para saber se o dado parou de atualizar.
 

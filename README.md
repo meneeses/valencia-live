@@ -9,8 +9,8 @@ A 3D model of Valencia and its metropolitan area, in the browser, showing what i
 | ![Night](docs/night.png) | ![A live commuter train](docs/train.png) |
 | **The whole region** | **With three plugs pulled** |
 | ![Region](docs/region.png) | ![Trains fall back to the timetable](docs/unplugged.png) |
-| **Sagunto and its castle** | **Catarroja, Albal and the south** |
-| ![Sagunto](docs/sagunto.png) | ![South](docs/south.png) |
+| **Sagunto and its castle** | **Catarroja, Massanassa and the dry bed between them** |
+| ![Sagunto](docs/sagunto.png) | ![Catarroja](docs/catarroja.png) |
 
 ## Run it
 
@@ -88,11 +88,17 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 
 **The region is built ahead of time and loads in pieces.** An outline of everything (about 400 KB) comes first: coast, main roads, hills, and each town as merged low blocks. Squares of two kilometres replace it near the camera, 335 of them, 3 MB in all. The first visit downloads about 1.4 MB, some 1 MB of that before the first picture. New buildings need a rebuild (`npm run region:fetch`, then `region:build`).
 
+**Dry riverbeds are drawn dry.** Most watercourses here carry water only after heavy rain, so a full blue river would be wrong, and beside the towns that the flood of October 2024 hit it would be in poor taste. OpenStreetMap marks the Palancia, the Rambla del Poio between Catarroja and Massanassa, the Carraixet, the Picassent ravine and most of the new channel of the Turia as intermittent. Where only the line along the middle has the mark, the bed takes it from the line. Those are gravel with reeds. Water stays where the map says it is permanent: the Turia upstream, canals, the mouths at sea or lake level. The [river basin plan of the Júcar authority](https://www.chj.es/es-es/medioambiente/planificacionhidrologica/Documents/Plan-Hidrologico-cuenca-2021-2027/Documentos-iniciales/PHJ2127_DI_PostCP_Anejo_7_Rios_Temporales.pdf) (annex 7) also classes the Palancia from Sagunto to the sea and the Carraixet as occasional or episodic streams, and [Camarasa-Belmonte (2021)](https://publicaciones.unirioja.es/ojs/index.php/cig/article/view/4838) studies the Poio as an ephemeral one. For the new channel of the Turia I have only the map.
+
+**The ground follows the hills.** Streets, town ground and fields are cut along the folds of the relief (`src/scene/drape.ts`) and laid on it, and lines, stations, vehicles and the camera take their height from the same function. The relief fades to height zero where a hill ends.
+
+**Following keeps the vehicle in sight.** The camera settles behind it at a distance that depends on its length, and buildings and trees in between are not drawn inside a cone around it. Zooming and turning still work.
+
 **Facades are drawn, not downloaded.** Windows, shutters, balconies, shops and roof tiles come from the shader, laid out along the outline of each building. That is why a town of 100,000 buildings fits in 3 MB, and why no facade is the real one.
 
 ## Tests
 
-Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), tracks, the proxy, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
+Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), an ended timetable, the search for places, tracks, the proxy, the relief under the streets, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
 
 ## Limits
 
@@ -102,7 +108,8 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 - How many cars there are follows the counters. Where each one drives is invented, and they move three times faster than life.
 - Landmarks are simplified sketches from public dimensions; ships, cranes and planes are still decoration. The walls of the castle of Sagunto follow the relief, not a survey. The trees are one in eight of the municipal inventory.
 - Bikes, traffic and parking are city services and end at its limits. The page says so outside.
-- The EMT layer is on the city's public map server, but I did not find it listed in the open data catalogue. Renfe's live map has no published terms for reuse; the open GTFS-Realtime feed stands behind it. Either could go away.
+- I found no reuse terms for two sources. The [EMT layer](https://geoportal.valencia.es/server/rest/services/EMT/Seguimiento_EMT/MapServer) has an empty copyright field; the city's [open data policy](https://www.valencia.es/web/gobierno-abierto/cas/datos-abiertos/reutilizacion/politica-de-uso-datos-abiertos/politica-de-uso) is CC BY 4.0 but covers what its catalogue lists, and I did not find the layer there. Metrovalencia's [legal notice](https://www.metrovalencia.es/es/aviso-legal/) does not mention its data, and the GTFS file carries no licence. The [national access point](https://nap.transportes.gob.es/licencia-datos) has a licence for the data taken from there, which ours is not. Ask both before any commercial use.
+- Renfe's live map has no published terms for reuse; the open GTFS-Realtime feed stands behind it. Either could go away.
 - Metrovalencia publishes straight lines between stations, so its trains, like Renfe's, are routed over the rails in OpenStreetMap. A few stretches at the edge of the map are still straight.
 - River and rain gauges (SAIH Júcar) are left out because the service rejects automated requests. Noise is left out: I found no live public feed.
 - Weather warnings are repeated from AEMET as a convenience. This is not an emergency service.
@@ -115,9 +122,9 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 | Traffic, vehicle counts, parking, air, weather, trees | [Ajuntament de València](https://opendata.vlci.valencia.es) | CC BY 4.0 |
 | Valenbisi | JCDecaux, GBFS feed | Licence Ouverte |
 | Valenbisi, stand-in | [CityBikes](https://citybik.es) | No terms stated |
-| City buses | EMT València, on the [city's map server](https://geoportal.valencia.es) | Not listed in the catalogue, see limits |
+| City buses | EMT València, on the [city's map server](https://geoportal.valencia.es) | No terms found, see limits |
 | Trains, timetable and live feed | [Renfe Data](https://data.renfe.com) | CC BY 4.0 |
-| Metro and tram timetable | [Metrovalencia (FGV)](https://www.metrovalencia.es), GTFS | Terms not verified |
+| Metro and tram timetable | [Metrovalencia (FGV)](https://www.metrovalencia.es), GTFS | No terms found, see limits |
 | Weather warnings | © [AEMET](https://www.aemet.es/es/nota_legal) | Reuse with attribution |
 | Hills | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM, EU-DEM, IGN) | Open, with attribution |
 | Air and weather, stand-in | [Open-Meteo](https://open-meteo.com), CAMS | CC BY 4.0, free for non-commercial use |

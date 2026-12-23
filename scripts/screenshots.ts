@@ -31,6 +31,7 @@ const SHOTS: Shot[] = [
   { path: 'docs/region.png', ...LAPTOP, minutes: 12 * 60, view: { x: -1_000, z: -3_000, distance: 26_000, from: 140, pitch: 42 } },
   { path: 'docs/sagunto.png', ...LAPTOP, minutes: 11 * 60, view: { x: 7_560, z: -23_230, distance: 900, from: 118, pitch: 20 } },
   { path: 'docs/south.png', ...LAPTOP, minutes: 11 * 60, view: { x: -3_000, z: 8_300, distance: 3_600, from: 320, pitch: 24 } },
+  { path: 'docs/catarroja.png', ...LAPTOP, minutes: 11 * 60, view: { x: -2_650, z: 7_050, distance: 1_350, from: 35, pitch: 32 } },
   { path: 'docs/port.png', ...LAPTOP, minutes: 16 * 60, view: { x: 3_900, z: 3_700, distance: 900, from: 285, pitch: 20 } },
   { path: 'docs/train.png', ...LAPTOP, minutes: 13 * 60, follow: true },
   { path: 'docs/unplugged.png', ...LAPTOP, minutes: 12.5 * 60, panel: true, unplug: [/Renfe live map/, /Renfe open feed/, /Valenbisi/] },
