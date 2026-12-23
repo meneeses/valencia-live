@@ -22,6 +22,8 @@ export interface Buildings {
   positions: Int16Array;
   /** Per vertex: a random byte per building, 255 on the roof line or 0 at the foot, height in metres, kind of roof. */
   traits: Uint8Array;
+  /** Metres along the outline, for whatever is drawn on the walls. */
+  runs: Float32Array;
   indices: Uint32Array;
 }
 
@@ -200,6 +202,7 @@ class BuildingWriter {
   readonly #z: number;
   readonly #positions: number[] = [];
   readonly #traits: number[] = [];
+  readonly #runs: number[] = [];
   readonly #indices: number[] = [];
   #serial = 0;
 
@@ -220,26 +223,31 @@ class BuildingWriter {
     const top = hill * 2 + height;
     const metresHigh = Math.min(255, Math.round((top - foot) / 2));
     const corners = points.length / 2;
-    const vertex = (x: number, y: number, z: number, level: number) => {
+    const vertex = (x: number, y: number, z: number, level: number, run = 0) => {
+      this.#runs.push(run);
       this.#positions.push(x, y, z);
       this.#traits.push(seed, level, metresHigh, roof);
       return this.#positions.length / 3 - 1;
     };
 
     const base = this.#positions.length / 3;
-    for (let i = 0; i < corners; i++) {
-      vertex(points[i * 2]!, foot, points[i * 2 + 1]!, 0);
-      vertex(points[i * 2]!, top, points[i * 2 + 1]!, 255);
-    }
+    const { runs, closings } = measureWalls(points, rings);
+    const post = (i: number, run: number) => {
+      vertex(points[i * 2]!, foot, points[i * 2 + 1]!, 0, run);
+      vertex(points[i * 2]!, top, points[i * 2 + 1]!, 255, run);
+    };
+    runs.forEach((run, i) => post(i, run));
+    // The first corner again, for the wall that closes each ring.
+    closings.forEach(({ corner, run }) => post(corner, run));
     let start = 0;
     let firstOutward = true;
-    for (const ring of rings) {
+    for (const [r, ring] of rings.entries()) {
       const count = ring.length / 2;
       const outward = signedArea(ring) > 0 === (start === 0);
       if (start === 0) firstOutward = outward;
       for (let i = 0; i < count; i++) {
         const a = base + (start + i) * 2;
-        const b = base + (start + ((i + 1) % count)) * 2;
+        const b = base + (i + 1 === count ? corners + r : start + i + 1) * 2;
         if (outward) this.#indices.push(a, a + 1, b, b, a + 1, b + 1);
         else this.#indices.push(a, b, a + 1, b, b + 1, a + 1);
       }
@@ -304,8 +312,30 @@ class BuildingWriter {
   }
 
   finish(): Buildings {
-    return { positions: Int16Array.from(this.#positions), traits: Uint8Array.from(this.#traits), indices: Uint32Array.from(this.#indices) };
+    return { positions: Int16Array.from(this.#positions), traits: Uint8Array.from(this.#traits), runs: Float32Array.from(this.#runs), indices: Uint32Array.from(this.#indices) };
   }
+}
+
+/**
+ * How far along the outline every corner is, in metres. The facades are laid out along this:
+ * worked out in the shader from world positions, it would shiver by whole windows.
+ */
+function measureWalls(points: ArrayLike<number>, rings: readonly number[][]): { runs: number[]; closings: { corner: number; run: number }[] } {
+  const runs: number[] = [];
+  const closings: { corner: number; run: number }[] = [];
+  let corner = 0;
+  for (const { length } of rings) {
+    const count = length / 2;
+    let run = 0;
+    for (let i = 0; i < count; i++) {
+      runs.push(run);
+      const [a, b] = [(corner + i) * 2, (corner + ((i + 1) % count)) * 2];
+      run += Math.hypot(points[b]! - points[a]!, points[b + 1]! - points[a + 1]!) * METRES_PER_UNIT;
+    }
+    closings.push({ corner, run });
+    corner += count;
+  }
+  return { runs, closings };
 }
 
 /** Turns a line into a strip with mitred joints. `emit` receives left and right in turn. */

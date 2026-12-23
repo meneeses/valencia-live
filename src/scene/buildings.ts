@@ -9,6 +9,7 @@ export function createBuildings(model: Buildings, x: number, z: number): Mesh {
   const geometry = new BufferGeometry()
     .setAttribute('position', new Int16BufferAttribute(model.positions, 3))
     .setAttribute('traits', new BufferAttribute(model.traits, 4))
+    .setAttribute('run', new BufferAttribute(model.runs, 1))
     .setIndex(new BufferAttribute(model.indices, 1));
   geometry.computeBoundingSphere();
   const mesh = new Mesh(geometry, (shared ??= buildingMaterial()));
@@ -29,10 +30,10 @@ const buildingMaterial = (): MeshLambertMaterial =>
     // Parapets are seen from inside too.
     { color: '#ffffff', side: DoubleSide },
     {
-      vertexHead: 'attribute vec4 traits; varying vec3 vTraits; flat varying float vKind;',
-      vertex: 'vTraits = vec3(traits.x / 255.0, traits.y / 255.0, traits.z); vKind = traits.w;',
+      vertexHead: 'attribute vec4 traits; attribute float run; varying float vRun; varying vec3 vTraits; flat varying float vKind;',
+      vertex: 'vTraits = vec3(traits.x / 255.0, traits.y / 255.0, traits.z); vKind = traits.w; vRun = run;',
       fragmentHead: `
-        varying vec3 vTraits; flat varying float vKind;
+        varying vec3 vTraits; varying float vRun; flat varying float vKind;
         #define HIPPED ${HIPPED}.0
         #define GABLED ${GABLED}.0
         #define SHED ${SHED}.0
@@ -54,11 +55,12 @@ const FACADE = /* glsl */ `
   bool tiled = vKind == HIPPED || vKind == GABLED;
 
   // ---- walls ----
-  vec2 along = normalize(vec2(-faceNormal.z, faceNormal.x) + 1e-5);
-  float run = dot(vWorld.xz, along);
+  // On a slope, along the eaves. In steps of a few degrees, or it would shiver from pixel to pixel.
+  float turn = floor(atan(faceNormal.x, -faceNormal.z) * 12.0 + 0.5) / 12.0;
+  float run = roof > 0.5 ? dot(vWorld.xz, vec2(cos(turn), sin(turn))) : vRun;
   // One house after another along the wall, 9 to 15 metres each.
   float plot = floor(run / 12.0 + 0.22 * sin(run / 19.0) + seed * 7.0);
-  float house = hash(vec2(plot, floor(seed * 255.0) + floor(along.x * 3.0) * 17.0));
+  float house = hash(vec2(plot, floor(seed * 255.0)));
   float style = fract(house * 7.31);
 
   vec3 plaster = mix(vec3(0.90, 0.80, 0.64), vec3(0.95, 0.91, 0.83), fract(house * 5.0));

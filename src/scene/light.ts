@@ -34,11 +34,13 @@ interface Stop {
   night: number;
 }
 
-/** Mediterranean light at six heights of the sun, blended in between. */
+/** Mediterranean light at seven heights of the sun, blended in between. */
 const STOPS: readonly Stop[] = [
   { altitude: -14, exposure: 1.15, key: '#8fa6e8', keyIntensity: 0.85, skyFill: '#3d4f94', groundFill: '#3d3757', fillIntensity: 1.05, zenith: '#0a1235', horizon: '#2b3b77', glow: '#34467f', night: 1 },
   { altitude: -7, exposure: 1.2, key: '#8c9be0', keyIntensity: 0.45, skyFill: '#5a68b0', groundFill: '#54405e', fillIntensity: 1.1, zenith: '#1d2d6b', horizon: '#8d6f9f', glow: '#e07f86', night: 0.95 },
-  { altitude: -1.5, exposure: 1.3, key: '#ff9a6b', keyIntensity: 0.4, skyFill: '#a79fd4', groundFill: '#94686a', fillIntensity: 1.7, zenith: '#4663ad', horizon: '#f0a98c', glow: '#ff9259', night: 0.62 },
+  // Just after sunset the west still glows: walls that face it stay warm, the others turn blue.
+  { altitude: -4, exposure: 1.3, key: '#c794b4', keyIntensity: 1.15, skyFill: '#6473c0', groundFill: '#5c4466', fillIntensity: 1.05, zenith: '#2c4289', horizon: '#c98a9c', glow: '#ff8468', night: 0.86 },
+  { altitude: -1, exposure: 1.32, key: '#ffa679', keyIntensity: 2.3, skyFill: '#8a93d2', groundFill: '#7d5866', fillIntensity: 1.15, zenith: '#4663ad', horizon: '#f0a98c', glow: '#ff9259', night: 0.6 },
   { altitude: 4, exposure: 1.32, key: '#ffb067', keyIntensity: 4.3, skyFill: '#d3cfe6', groundFill: '#cf9a76', fillIntensity: 2.2, zenith: '#5e8fd0', horizon: '#f8d3aa', glow: '#ffb469', night: 0.12 },
   { altitude: 14, exposure: 1.14, key: '#ffdcae', keyIntensity: 3.9, skyFill: '#bdd3f5', groundFill: '#e2c4a4', fillIntensity: 2.0, zenith: '#4a93dc', horizon: '#c9e0ef', glow: '#ffe2b3', night: 0 },
   { altitude: 45, exposure: 1.05, key: '#fff3dd', keyIntensity: 4.0, skyFill: '#c6dffa', groundFill: '#e8d2b2', fillIntensity: 2.0, zenith: '#3487dc', horizon: '#bfdff2', glow: '#fff3da', night: 0 },
@@ -50,6 +52,8 @@ export function directionOf({ altitude, azimuth }: SunPosition, target = new Vec
   return target.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
 }
 
+/** The sun's height at which the moon takes over the shadows. The key light dips to nothing there. */
+const HANDOVER = -6;
 const MOON: SunPosition = { altitude: 42, azimuth: 215 };
 
 export function lightFor(sun: SunPosition): Light {
@@ -62,10 +66,10 @@ export function lightFor(sun: SunPosition): Light {
   const number = (pick: (stop: Stop) => number) => MathUtils.lerp(pick(lower), pick(upper), t);
 
   const sunDirection = directionOf(sun);
-  const moonlit = sun.altitude < -2.5;
+  const moonlit = sun.altitude < HANDOVER;
   // A shadow from a sun on the horizon would be endless, so the lowest rays are lifted a bit.
   const direction = moonlit ? directionOf(MOON) : directionOf({ ...sun, altitude: Math.max(sun.altitude, 7) });
-  const handover = MathUtils.smoothstep(Math.abs(sun.altitude + 2.5), 0, 2.5);
+  const handover = MathUtils.smoothstep(Math.abs(sun.altitude - HANDOVER), 0, 1.6);
 
   return {
     direction,

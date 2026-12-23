@@ -121,7 +121,7 @@ export class Transit {
     const track = trackId && this.#network.tracks[trackId];
     if (!track) return;
     const color = this.#colorOf(track.line);
-    this.#route = ribbons([{ points: track.points, color, offset: 0 }], this.#scale, 'route', 7);
+    this.#route = ribbons([{ points: track.points, color, offset: 0 }], this.#scale, 'route', 4.6);
     this.#route.renderOrder = -39;
     this.group.add(this.#route);
   }

@@ -20,7 +20,7 @@ import type { CityData } from '../domain/model.ts';
 import type { SunPosition } from '../domain/sun.ts';
 import { CameraRig, type View } from './camera.ts';
 import type { ChunkModel, BaseModel } from './region-model.ts';
-import { createLandmarks } from './landmarks.ts';
+import { createLandmarks } from './landmarks/index.ts';
 import { lightFor } from './light.ts';
 import { AirBalloons, BALLOON_HEIGHT, BikeColumns, ParkingDials, TILE_HEIGHT } from './markers.ts';
 import { uniforms } from './materials.ts';

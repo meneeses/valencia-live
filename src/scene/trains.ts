@@ -77,7 +77,7 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
       color: /* glsl */ `
         // A vehicle from the timetable is a drawing of where it should be, so it is see-through.
         bool certain = vLivery.a > 0.5;
-        if (!certain && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;
+        if (!certain && mod(floor(gl_FragCoord.x), 2.0) + mod(floor(gl_FragCoord.y), 2.0) < 0.5) discard;
         float up = (vAt.y - ${glsl(min.y)}) / ${glsl(max.y - min.y)};
         vec3 face = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
         bool isRoof = abs(face.y) > 0.75;
@@ -89,12 +89,12 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
         float window = glazing * (front ? 1.0 : 1.0 - pillar);
         vec3 paint = mix(body, line, ${mode === 'bus' ? '0.0' : mode === 'longDistance' ? 'step(0.20, up) * step(up, 0.34)' : 'step(0.10, up) * step(up, 0.38)'});
         ${mode === 'bus' ? 'paint = mix(paint, vec3(0.94, 0.92, 0.88), step(up, 0.10) + step(0.86, up));' : ''}
-        paint = mix(paint, vec3(0.10, 0.13, 0.17), window);
+        paint = mix(paint, vec3(0.16, 0.21, 0.28), window);
         // Doors, a shade lighter than the side they are in.
         float door = step(abs(fract(vAt.z / 5.6 + 0.5) - 0.5), 0.10) * step(up, 0.80);
         paint = mix(paint, paint * 0.6 + 0.28, door * 0.5 * (front ? 0.0 : 1.0));
         if (isRoof) paint = mix(vec3(0.66, 0.67, 0.68), vec3(0.50), step(0.62, fract(vAt.z / 5.0)) * step(abs(vAt.x), 0.8));
-        diffuseColor.rgb = certain ? paint : mix(paint, line, 0.45);
+        diffuseColor.rgb = certain ? paint : mix(paint, line * 0.8 + 0.2, 0.55);
       `,
       emissive: /* glsl */ `
         totalEmissiveRadiance += vec3(1.0, 0.86, 0.62) * window * (front ? 0.2 : 1.0) * uNight * 1.3 * (certain ? 1.0 : 0.4);
