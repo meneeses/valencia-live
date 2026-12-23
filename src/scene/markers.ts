@@ -68,17 +68,17 @@ export class BikeColumns {
         if (abs(vFace.y) > 0.5) face = vLocal.xy;
         vec2 blur = fwidth(face) + 0.01;
         float close = 1.0 - smoothstep(0.10, 0.34, blur.y);
-        float joint = 1.0 - smoothstep(0.03, 0.03 + blur.y, min(face.y, 1.0 - face.y));
+        float joint = 1.0 - share(face.y, 0.05, 0.95, blur.y * 1.8);
         float diamond = abs(face.x - 0.5) * 1.1 + abs(face.y - 0.5);
         float star = smoothstep(0.34 + blur.y, 0.34 - blur.y, diamond) - smoothstep(0.17 + blur.y, 0.17 - blur.y, diamond);
         float heart = smoothstep(0.17 + blur.y, 0.17 - blur.y, diamond);
         float few = 1.0 - step(${FEW_BIKES}.5, floor(vCount.x + 0.5));
         vec3 glaze = mix(vec3(0.016, 0.105, 0.47), vec3(0.88, 0.21, 0.02), few);
-        glaze *= 0.86 + 0.28 * hash(vec2(floor(vLocal.z), floor(vWorld.x / 40.0)));
+        glaze *= 1.0 + (0.28 * hash(vec2(floor(vLocal.z), vCount.y)) - 0.14) * close;
         vec3 white = vec3(0.93, 0.91, 0.84);
         vec3 pattern = mix(glaze, white, star * close);
         pattern = mix(pattern, vec3(0.90, 0.50, 0.03), heart * close * (1.0 - few));
-        diffuseColor.rgb = mix(pattern, white, joint * mix(0.45, 0.9, close));
+        diffuseColor.rgb = mix(pattern, white, joint * mix(0.6, 0.9, close));
       `,
       emissive: 'totalEmissiveRadiance += diffuseColor.rgb * (0.10 + uNight * 0.75);',
     });

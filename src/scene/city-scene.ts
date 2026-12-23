@@ -61,6 +61,7 @@ const KEYBOARD_REACH_PX = 300;
 const RING_FROM_METRES = 600;
 /** Shadows of vehicles on the move are refreshed this often, not on every frame. */
 const SHADOW_SECONDS = 0.12;
+const SHADOW_STEP = 1.35;
 
 /** Owns the WebGL side. Knows the domain model, and nothing about feeds, React or the network. */
 export class CityScene {
@@ -110,7 +111,9 @@ export class CityScene {
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     this.#renderer = renderer;
-    this.#pixelRatio = Math.min(devicePixelRatio, lite ? 1.6 : 2);
+    // On a plain screen a computer draws more pixels than it shows: thin edges stop crawling.
+    // `#adapt` takes them back where that is too much.
+    this.#pixelRatio = lite ? Math.min(devicePixelRatio, 1.6) : Math.min(2, Math.max(1.5, devicePixelRatio));
     renderer.setPixelRatio(this.#pixelRatio);
 
     this.#sun.castShadow = true;
@@ -335,26 +338,38 @@ export class CityScene {
    */
   #aimShadows(distance: number): void {
     const { target } = this.rig.controls;
-    const reach = MathUtils.clamp(distance * 1.05, 260, 5200);
+    // In steps, so that zooming does not redraw every edge at every notch of the wheel.
+    const reach = MathUtils.clamp(260 * SHADOW_STEP ** Math.round(Math.log((distance * 1.15) / 260) / Math.log(SHADOW_STEP)), 260, 5_200);
     // From very high up the shadows would only cover the middle of the picture.
     this.#sun.shadow.intensity = 1 - MathUtils.smoothstep(distance, 8_000, 13_000);
     const shadow = this.#shadow;
     const moved = Math.hypot(target.x - shadow.x, target.z - shadow.z) > shadow.reach * 0.12;
-    const zoomed = Math.abs(reach / (shadow.reach || 1) - 1) > 0.18;
+    // Halfway between two steps it stays where it is.
+    const zoomed = reach !== shadow.reach && Math.abs(Math.log((distance * 1.15) / (shadow.reach || 1))) > Math.log(SHADOW_STEP) * 0.62;
     const turned = shadow.direction.distanceToSquared(this.#lightDirection) > 1e-6;
     if (moved || zoomed || turned) {
-      Object.assign(shadow, { x: target.x, z: target.z, reach });
+      const spread = zoomed ? reach : shadow.reach;
+      Object.assign(shadow, { x: target.x, z: target.z, reach: spread });
       shadow.direction.copy(this.#lightDirection);
       const camera = this.#sun.shadow.camera;
-      camera.left = camera.bottom = -reach;
-      camera.right = camera.top = reach;
+      camera.left = camera.bottom = -spread;
+      camera.right = camera.top = spread;
       camera.near = 10;
       camera.far = 24_000;
       camera.updateProjectionMatrix();
-      this.#sun.target.position.set(target.x, 0, target.z);
+      this.#sun.target.position.copy(this.#onShadowTexel(target.x, target.z, (2 * spread) / this.#sun.shadow.mapSize.x));
       this.#sun.position.copy(this.#sun.target.position).addScaledVector(this.#lightDirection, 12_000);
       this.#renderer.shadowMap.needsUpdate = true;
     }
+  }
+
+  /** The nearest point that keeps every texel of the shadow map where it was: shadows then stand still while the map moves. */
+  #onShadowTexel(x: number, z: number, texel: number): Vector3 {
+    const right = new Vector3(0, 1, 0).cross(this.#lightDirection).normalize();
+    const up = this.#lightDirection.clone().cross(right);
+    const at = new Vector3(x, 0, z);
+    const snap = (axis: Vector3) => Math.round(at.dot(axis) / texel) * texel - at.dot(axis);
+    return at.addScaledVector(right, snap(right)).addScaledVector(up, snap(up));
   }
 
   /** Trades sharpness for speed when the machine cannot keep up. */
@@ -370,13 +385,17 @@ export class CityScene {
     const { clientWidth, clientHeight } = this.#options.canvas;
     if (!clientWidth || !clientHeight) return;
     this.#size.set(clientWidth, clientHeight);
-    this.#renderer.setSize(clientWidth, clientHeight, false);
     const { camera } = this.rig;
     camera.aspect = clientWidth / clientHeight;
     camera.fov = camera.aspect < 0.8 ? 50 : 38;
     if (this.#inset) camera.setViewOffset(clientWidth, clientHeight, this.#inset / 2, 0, clientWidth, clientHeight);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    const canvas = this.#renderer.getSize(new Vector2());
+    if (canvas.x === clientWidth && canvas.y === clientHeight) return;
+    // A new size wipes the canvas, so it is painted again before anyone sees it empty.
+    this.#renderer.setSize(clientWidth, clientHeight, false);
+    this.#renderer.render(this.#scene, camera);
   }
 
   // ---- picking -------------------------------------------------------------------------

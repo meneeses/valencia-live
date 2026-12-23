@@ -98,8 +98,9 @@ export function createPort(planes: readonly (readonly [number, number, number])[
     // One colour for every single box in the pile, from its place in the world.
     vec3 box = floor(vWorld / vec3(9.0, ${CONTAINER.height}, 2.7));
     float pick = hash(box.xz + box.y * 17.0);
+    float seen = 1.0 - smoothstep(1.2, 4.0, max(fwidth(vWorld.x), max(fwidth(vWorld.y), fwidth(vWorld.z))));
     vec3 coats[8] = vec3[8](${PAINT.map((css) => `vec3(${new Color(css).toArray().map((n) => n.toFixed(3)).join(', ')})`).join(', ')});
-    diffuseColor.rgb = mix(coats[int(pick * 7.99)], vec3(0.45), 0.22) * (0.86 + 0.14 * step(0.12, fract(vWorld.y / ${CONTAINER.height})));
+    diffuseColor.rgb = mix(vec3(0.40, 0.33, 0.30), mix(coats[int(pick * 7.99)], vec3(0.45), 0.22), 0.25 + 0.75 * seen) * (0.86 + 0.14 * step(0.12, fract(vWorld.y / ${CONTAINER.height})));
   `, 'totalEmissiveRadiance += vec3(1.0, 0.62, 0.28) * uNight * 0.10;');
   add(plane(), planes.map(([x, z, axis]) => new Matrix4().makeRotationY(-rad(axis)).setPosition(x, 0, z)), (i) => ['#f28b1c', '#1b4fa8', '#c8322b', '#1f7a4d'][i % 4]!, 'plane', `
     bool tail = vAt.x < -13.0 && vAt.y > 5.6;

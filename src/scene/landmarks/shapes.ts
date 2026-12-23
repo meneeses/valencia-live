@@ -1,5 +1,5 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Group, Vector3 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** What a surface is made of: its colour, how it glows at night, and the pattern drawn on it. */
 export interface Finish {
@@ -36,7 +36,8 @@ export class Builder {
 
   /** Turned by `axis` degrees from east towards south, then set down at x, y, z. */
   add(finish: FinishName, geometry: BufferGeometry, x = 0, z = 0, axis = 0, y = 0): this {
-    const piece = bare(geometry).rotateY(-rad(axis)).translate(x, y, z);
+    // Round where it curves, sharp where it is cut.
+    const piece = toCreasedNormals(bare(geometry), 0.62).rotateY(-rad(axis)).translate(x, y, z);
     const { color, glow, strength, pattern } = FINISH[finish] as Finish;
     const paint = new Color(color);
     const lamp = new Color(glow).multiplyScalar(strength);
@@ -101,7 +102,7 @@ export function surface(columns: number, rows: number, at: (u: number, v: number
 
 /** Half an almond: pointed at both ends, open below. `from` and `to` cut a strip out of it. */
 export function shell({ length, width, height, from = 0, to = 1 }: { length: number; width: number; height: number; from?: number; to?: number }): BufferGeometry {
-  return surface(30, 14, (u, v) => {
+  return surface(64, 28, (u, v) => {
     const along = u * 2 - 1;
     const angle = Math.PI * (from + (to - from) * v);
     const taper = (1 - along ** 2) ** 0.75;

@@ -140,6 +140,16 @@ export const NOISE = /* glsl */ `
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
   }
+  /**
+   * How much of a pixel lies between \`from\` and \`to\` of a pattern that repeats every 1. The exact
+   * share, not a sample: far away it settles on the average instead of flickering between the two.
+   */
+  float share(float at, float from, float to, float width) {
+    float w = max(width, 1e-4);
+    vec2 ends = vec2(at - 0.5 * w, at + 0.5 * w);
+    vec2 filled = floor(ends) * (to - from) + clamp(fract(ends) - from, 0.0, to - from);
+    return clamp((filled.y - filled.x) / w, 0.0, 1.0);
+  }
 `;
 
 /** Soft contact shade from the buildings, painted into a texture when they load. */

@@ -26,7 +26,7 @@ interface Box {
  * and none goes under the panels of the interface.
  */
 export class Signs {
-  readonly #signs: { element: HTMLElement; at: Vector3; width: number; height: number; near: number; far: number; rank: number }[];
+  readonly #signs: { element: HTMLElement; at: Vector3; width: number; height: number; near: number; far: number; rank: number; shown: boolean }[];
   readonly #screen = new Vector3();
   #covered: Box[] = [];
   #frame = 0;
@@ -47,7 +47,7 @@ export class Signs {
       element.textContent = name;
       container.append(element);
       const [x, z] = project(lon, lat);
-      return { element, at: new Vector3(x, 60, z), width: element.offsetWidth, height: element.offsetHeight, near, far, rank };
+      return { element, at: new Vector3(x, 60, z), width: element.offsetWidth, height: element.offsetHeight, near, far, rank, shown: false };
     });
   }
 
@@ -64,18 +64,20 @@ export class Signs {
     const placed = [...this.#covered];
     const byDistance = this.#signs
       .map((sign) => ({ sign, distance: camera.position.distanceTo(sign.at) }))
-      // From far away importance decides who is named; from close by, distance does.
-      .sort((a, b) => a.distance * (0.5 + a.sign.rank * 0.5) - b.distance * (0.5 + b.sign.rank * 0.5));
+      .sort((a, b) => urgency(a) - urgency(b));
     for (const { sign, distance } of byDistance) {
       const { x, y, z } = this.#screen.copy(sign.at).project(camera);
-      const box = { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height, w: sign.width + GAP_PX, h: sign.height + GAP_PX };
+      // What is on screen already gives way only when it has to, or names would blink at the border.
+      const slack = sign.shown ? 1.1 : 1;
+      const gap = sign.shown ? 0 : GAP_PX;
+      const box = { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height, w: sign.width + gap, h: sign.height + gap };
       const visible =
-        z < 1 && distance > sign.near && distance < sign.far && Math.abs(x) < 1 && Math.abs(y) < 1 &&
+        z < 1 && distance > sign.near / slack && distance < sign.far * slack && Math.abs(x) < 1 && Math.abs(y) < 1 &&
         !placed.some((other) => Math.abs(other.x - box.x) < (other.w + box.w) / 2 && Math.abs(other.y - other.h / 2 - (box.y - box.h / 2)) < (other.h + box.h) / 2);
-      sign.element.classList.toggle('shown', visible);
-      if (!visible) continue;
-      placed.push(box);
-      sign.element.style.transform = `translate(-50%, -100%) translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
+      if (visible !== sign.shown) sign.element.classList.toggle('shown', (sign.shown = visible));
+      if (visible) placed.push(box);
+      // While it fades out it still belongs to its place.
+      if (visible || (z < 1 && Math.abs(x) < 1.2 && Math.abs(y) < 1.2)) sign.element.style.transform = `translate(-50%, -100%) translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
     }
   }
 
@@ -87,6 +89,9 @@ export class Signs {
     this.#plate.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 }
+
+/** From far away importance decides who is named; from close by, distance does. */
+const urgency = ({ sign, distance }: { sign: { rank: number; shown: boolean }; distance: number }) => distance * (0.5 + sign.rank * 0.5) * (sign.shown ? 0.8 : 1);
 
 /** Signs hang above their point, so every box here is given by the middle of its lower edge. */
 const coveredByInterface = (): Box[] =>

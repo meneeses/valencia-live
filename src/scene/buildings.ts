@@ -1,9 +1,10 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Int16BufferAttribute, Mesh, type MeshLambertMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Int16BufferAttribute, Mesh, type IUniform, type MeshLambertMaterial } from 'three';
 import { GABLED, HIPPED, MELTED, SHED } from './format.ts';
 import { BEFORE_THE_GROUND, litMaterial } from './materials.ts';
 import { METRES_PER_UNIT, type Buildings } from './region-model.ts';
 
 let shared: MeshLambertMaterial | null = null;
+const WHOLE: IUniform<number> = { value: 1 };
 
 export function createBuildings(model: Buildings, x: number, z: number): Mesh {
   const geometry = new BufferGeometry()
@@ -12,12 +13,33 @@ export function createBuildings(model: Buildings, x: number, z: number): Mesh {
     .setAttribute('run', new BufferAttribute(model.runs, 1))
     .setIndex(new BufferAttribute(model.indices, 1));
   geometry.computeBoundingSphere();
-  const mesh = new Mesh(geometry, (shared ??= buildingMaterial()));
+  const mesh = new Mesh(geometry, (shared ??= buildingMaterial(WHOLE)));
   mesh.position.set(x, 0, z);
   mesh.scale.setScalar(METRES_PER_UNIT);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.renderOrder = BEFORE_THE_GROUND;
   return mesh;
+}
+
+/**
+ * Lets buildings appear or go away pixel by pixel. While that lasts they have a material of their
+ * own, which shares its compiled program with all the others. 1 is all there, 0 is not there;
+ * `rest` takes the other half of the pixels, for what is on its way out.
+ */
+export function fadeBuildings(mesh: Mesh, share: number, rest = false): void {
+  const fading = mesh.userData as { fade?: IUniform<number> };
+  if (share >= 1) {
+    if (fading.fade) (mesh.material as MeshLambertMaterial).dispose();
+    delete fading.fade;
+    mesh.material = shared!;
+    return;
+  }
+  if (!fading.fade) {
+    fading.fade = { value: 1 };
+    mesh.material = buildingMaterial(fading.fade);
+    (mesh.material as MeshLambertMaterial).side = shared!.side;
+  }
+  fading.fade.value = rest ? -share : share;
 }
 
 /** The insides of the parapets only show from close by. Leaving them out saves a third of the drawing. */
@@ -33,17 +55,19 @@ export function simplifyBuildings(far: boolean): void {
  * no geometry, no textures, nothing to download. A long wall is cut into houses of different
  * width, colour and style, because that is what a Valencian block is.
  */
-const buildingMaterial = (): MeshLambertMaterial =>
+const buildingMaterial = (fade: IUniform<number>): MeshLambertMaterial =>
   litMaterial(
     'building',
     // Parapets are seen from inside too.
     { color: '#ffffff', side: DoubleSide, shadowSide: DoubleSide },
     {
       givesWay: true,
-      vertexHead: 'attribute vec4 traits; attribute float run; varying float vRun; varying vec3 vTraits; flat varying float vKind;',
-      vertex: 'vTraits = vec3(traits.x / 255.0, traits.y / 255.0, traits.z); vKind = traits.w; vRun = run;',
+      uniforms: { uFade: fade },
+      vertexHead: 'attribute vec4 traits; attribute float run; varying float vRun; varying float vLevel; flat varying float vSeed; flat varying float vHeight; flat varying float vKind;',
+      // What is the same all over a building must not be blended across it: rounding would make it flicker.
+      vertex: 'vSeed = traits.x / 255.0; vLevel = traits.y / 255.0; vHeight = traits.z; vKind = traits.w; vRun = run;',
       fragmentHead: `
-        varying vec3 vTraits; varying float vRun; flat varying float vKind;
+        uniform float uFade; varying float vRun; varying float vLevel; flat varying float vSeed; flat varying float vHeight; flat varying float vKind;
         #define HIPPED ${HIPPED}.0
         #define GABLED ${GABLED}.0
         #define SHED ${SHED}.0
@@ -55,12 +79,16 @@ const buildingMaterial = (): MeshLambertMaterial =>
   );
 
 const FACADE = /* glsl */ `
+  if (uFade < 1.0) {
+    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (uFade >= 0.0 ? grain >= uFade : grain < 1.0 + uFade) discard;
+  }
   vec3 faceNormal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float steep = abs(faceNormal.y);
   float roof = smoothstep(0.35, 0.6, steep);
-  float seed = vTraits.x;
-  float height = vTraits.z;
-  float level = vTraits.y * height;
+  float seed = vSeed;
+  float height = vHeight;
+  float level = vLevel * height;
   float tall = smoothstep(17.0, 34.0, height);
   bool tiled = vKind == HIPPED || vKind == GABLED;
 
@@ -68,46 +96,58 @@ const FACADE = /* glsl */ `
   // On a slope, along the eaves. In steps of a few degrees, or it would shiver from pixel to pixel.
   float turn = floor(atan(faceNormal.x, -faceNormal.z) * 12.0 + 0.5) / 12.0;
   float run = roof > 0.5 ? dot(vWorld.xz, vec2(cos(turn), sin(turn))) : vRun;
+  // Metres of wall under one pixel, along and up. Taken from what runs on without a jump, so that
+  // they hold where one house ends and the next begins.
+  vec2 metres = max(vec2(length(vec2(dFdx(run), dFdy(run))), length(vec2(dFdx(level), dFdy(level)))) * 1.7, 1e-4);
   // One house after another along the wall, 9 to 15 metres each.
   float plot = floor(run / 12.0 + 0.22 * sin(run / 19.0) + seed * 7.0);
-  float house = hash(vec2(plot, floor(seed * 255.0)));
+  float quarter = floor(seed * 255.0 + 0.5);
+  float house = hash(vec2(plot, quarter));
   float style = fract(house * 7.31);
 
-  vec3 plaster = mix(vec3(0.90, 0.80, 0.64), vec3(0.95, 0.91, 0.83), fract(house * 5.0));
-  plaster = mix(plaster, vec3(0.86, 0.60, 0.42), step(0.84, style));
-  plaster = mix(plaster, vec3(0.90, 0.72, 0.42), step(0.68, style) * step(style, 0.76));
-  plaster = mix(plaster, vec3(0.74, 0.79, 0.77), step(0.60, style) * step(style, 0.66));
+  vec3 plaster = mix(vec3(0.88, 0.74, 0.54), vec3(0.95, 0.90, 0.80), fract(house * 5.0));
+  plaster = mix(plaster, vec3(0.83, 0.50, 0.33), step(0.84, style));
+  plaster = mix(plaster, vec3(0.91, 0.67, 0.32), step(0.70, style) * step(style, 0.77));
+  plaster = mix(plaster, vec3(0.64, 0.74, 0.74), step(0.62, style) * step(style, 0.67));
+  plaster = mix(plaster, vec3(0.82, 0.62, 0.57), step(0.57, style) * step(style, 0.61));
   // The sixties and seventies built in brick.
-  float brick = step(0.40, style) * step(style, 0.56) * step(11.0, height);
-  plaster = mix(plaster, vec3(0.70, 0.42, 0.30), brick);
-  plaster = mix(plaster, vec3(0.88, 0.87, 0.84), tall * 0.75);
+  float brick = step(0.40, style) * step(style, 0.55) * step(11.0, height);
+  plaster = mix(plaster, vec3(0.66, 0.36, 0.24), brick);
+  plaster = mix(plaster, mix(vec3(0.88, 0.87, 0.84), vec3(0.80, 0.74, 0.66), fract(seed * 23.0)), tall * 0.75);
+  // Houses too narrow to tell apart share one colour, or each of them would sparkle.
+  plaster = mix(mix(vec3(0.86, 0.72, 0.56), vec3(0.90, 0.82, 0.70), fract(seed * 37.0)), plaster, 1.0 - smoothstep(2.0, 5.5, metres.x));
 
-  vec2 grid = vec2(run / mix(2.7, 3.7, fract(house * 3.7)), level / 3.3);
+  vec2 bay = vec2(mix(2.7, 3.7, fract(house * 3.7)), 3.3);
+  vec2 grid = vec2(run, level) / bay;
   vec2 cell = floor(grid);
   vec2 inCell = fract(grid);
-  vec2 blur = fwidth(grid) + 0.02;
-  float detail = 1.0 - smoothstep(0.35, 1.1, max(blur.x, blur.y));
-  float fine = 1.0 - smoothstep(0.06, 0.24, max(blur.x, blur.y));
+  vec2 blur = metres / bay;
+  float detail = 1.0 - smoothstep(0.22, 0.62, max(blur.x, blur.y));
+  float fine = 1.0 - smoothstep(0.05, 0.20, max(blur.x, blur.y));
   // Tall narrow openings in old houses, wide ones in new blocks.
   float half_ = mix(0.20, 0.34, step(0.5, fract(house * 9.1)));
   vec2 low = vec2(0.5 - half_, mix(0.10, 0.26, step(0.62, fract(house * 4.3))));
   vec2 high = vec2(0.5 + half_, 0.80);
-  vec2 edges = smoothstep(low - blur, low + blur, inCell) * (1.0 - smoothstep(high - blur, high + blur, inCell));
-  float opening = edges.x * edges.y;
+  float opening = share(grid.x, low.x, high.x, blur.x) * share(grid.y, low.y, high.y, blur.y);
   // Nothing in the last strip under the roof line, nor in the triangle of a gable.
-  float crown = 1.0 - smoothstep(0.985, 0.995, vTraits.y);
-  float street = 1.0 - smoothstep(3.6, 3.9, level);
+  float crown = 1.0 - smoothstep(0.985 - metres.y / height, 0.995, vLevel);
+  float street = 1.0 - smoothstep(3.75 - metres.y * 0.5, 3.75 + metres.y * 0.5, level);
   float isHouse = vKind == SHED ? 0.0 : 1.0;
-  float pane = mix(0.24, opening, detail) * crown * isHouse;
+  float pane = opening * crown * isHouse;
 
-  vec3 glass = mix(vec3(0.20, 0.25, 0.32), vec3(0.36, 0.44, 0.52), hash(cell + 7.0) * 0.7);
+  vec3 glass = mix(vec3(0.16, 0.21, 0.28), vec3(0.34, 0.43, 0.52), hash(cell + 7.0) * 0.7 * detail);
+  // The upper panes hold the sky.
+  glass = mix(glass, vec3(0.46, 0.56, 0.66), 0.35 * smoothstep(0.35, 0.8, inCell.y) * fine);
   // Shutters: green, brown or white, half of them down.
-  float shutter = step(0.55, hash(cell + plot)) * smoothstep(0.30, 0.34, inCell.y);
-  vec3 slats = style < 0.3 ? vec3(0.24, 0.38, 0.28) : style < 0.6 ? vec3(0.42, 0.29, 0.20) : vec3(0.86, 0.84, 0.78);
+  float shutter = step(0.55, hash(cell + plot)) * smoothstep(0.30 - blur.y, 0.30 + blur.y, inCell.y);
+  vec3 slats = style < 0.3 ? vec3(0.20, 0.36, 0.26) : style < 0.6 ? vec3(0.40, 0.26, 0.17) : vec3(0.86, 0.84, 0.78);
   glass = mix(glass, slats, shutter * fine * 0.9);
   // The lintel throws a little shade on the glass.
   glass *= 1.0 - 0.4 * smoothstep(0.66, 0.80, inCell.y) * fine;
-  vec3 wall = mix(plaster, mix(plaster * vec3(0.42, 0.46, 0.55), glass, fine), pane * mix(0.62, 0.95, fine));
+  // A light frame around each opening.
+  float frame = share(grid.x, low.x - 0.05, high.x + 0.05, blur.x) * share(grid.y, low.y - 0.03, high.y + 0.05, blur.y) * crown * isHouse;
+  vec3 wall = mix(plaster, plaster * 0.5 + 0.47, frame * 0.55 * fine);
+  wall = mix(wall, mix(plaster * vec3(0.42, 0.46, 0.55), glass, fine), pane * mix(0.66, 0.96, fine));
 
   // What only shows from close by is skipped for the many walls that are far away.
   float shopRow = street * step(8.0, height) * isHouse;
@@ -116,24 +156,24 @@ const FACADE = /* glsl */ `
   if (fine > 0.0) {
   // Balconies: a slab, its shadow on the wall below, and the bars of a railing.
   float balcony = step(0.38, fract(house * 11.7)) * step(6.6, height) * (1.0 - street) * crown * isHouse * fine;
-  float inside = smoothstep(low.x - 0.10, low.x - 0.06, inCell.x) * (1.0 - smoothstep(high.x + 0.06, high.x + 0.10, inCell.x));
-  float slab = inside * step(inCell.y, 0.07);
+  float inside = share(grid.x, low.x - 0.08, high.x + 0.08, blur.x);
+  float slab = inside * share(grid.y, 0.0, 0.07, blur.y);
   float under = inside * smoothstep(0.80, 0.98, inCell.y);
-  float bars = inside * step(inCell.y, 0.34) * step(0.07, inCell.y) * step(0.45, fract(run * 5.5));
-  float handrail = inside * step(abs(inCell.y - 0.34), 0.018);
+  float bars = inside * share(grid.y, 0.07, 0.34, blur.y) * share(run * 5.5, 0.3, 0.85, metres.x * 5.5);
+  float handrail = inside * share(grid.y, 0.322, 0.358, blur.y);
   wall = mix(wall, wall * 0.62, under * balcony);
   wall = mix(wall, vec3(0.93, 0.90, 0.83), slab * balcony);
   wall = mix(wall, vec3(0.13, 0.15, 0.17), max(bars * 0.75, handrail) * balcony);
 
   // The ground floor belongs to the shops.
   vec2 shop = vec2(run / 5.2, level / 3.7);
-  vec2 inShop = fract(shop);
+  vec2 shopBlur = metres / vec2(5.2, 3.7);
   trade = hash(vec2(floor(shop.x), plot));
-  front = smoothstep(0.08, 0.10, inShop.x) * (1.0 - smoothstep(0.90, 0.92, inShop.x)) * step(inShop.y, 0.72);
+  front = share(shop.x, 0.09, 0.91, shopBlur.x) * share(shop.y, 0.0, 0.72, shopBlur.y);
   vec3 window_ = trade < 0.3 ? vec3(0.52, 0.50, 0.46) : vec3(0.18, 0.22, 0.26);
   vec3 awning = trade < 0.5 ? vec3(0.12, 0.30, 0.55) : trade < 0.68 ? vec3(0.72, 0.18, 0.13) : trade < 0.84 ? vec3(0.13, 0.42, 0.33) : vec3(0.88, 0.60, 0.14);
-  float canvas = step(0.42, trade) * step(0.60, inShop.y) * step(inShop.y, 0.80) * smoothstep(0.04, 0.05, inShop.x) * (1.0 - smoothstep(0.95, 0.96, inShop.x));
-  awning = mix(awning, vec3(0.94, 0.92, 0.86), step(0.5, fract(run * 1.4)) * step(0.75, trade));
+  float canvas = step(0.42, trade) * share(shop.y, 0.60, 0.80, shopBlur.y) * share(shop.x, 0.045, 0.955, shopBlur.x);
+  awning = mix(awning, vec3(0.94, 0.92, 0.86), share(run * 1.4, 0.5, 1.0, metres.x * 1.4) * step(0.75, trade));
   vec3 shops = mix(plaster * 0.86, window_, front);
   shops = mix(shops, awning, canvas);
   wall = mix(wall, mix(plaster * 0.74, shops, fine), shopRow * mix(0.7, 1.0, fine));
@@ -143,54 +183,54 @@ const FACADE = /* glsl */ `
     wall = mix(wall, plaster * 0.74, shopRow * 0.7);
   }
   // Dirt and shade towards the ground.
-  if (vKind == SHED) wall = mix(vec3(0.80, 0.80, 0.78), vec3(0.62, 0.70, 0.76), step(0.6, seed)) * (0.93 + 0.07 * step(0.5, fract(run * 0.9)) * detail);
-  wall *= mix(0.64, 1.0, smoothstep(0.0, 13.0, level));
+  if (vKind == SHED) wall = mix(vec3(0.80, 0.80, 0.78), vec3(0.62, 0.70, 0.76), step(0.6, seed)) * (0.93 + 0.07 * share(run * 0.9, 0.5, 1.0, metres.x * 0.9));
+  wall *= mix(0.60, 1.0, smoothstep(0.0, 13.0, level));
 
   // ---- roofs ----
-  vec3 clay = mix(vec3(0.62, 0.29, 0.17), vec3(0.77, 0.45, 0.28), fract(seed * 5.0));
+  float ground_ = max(length(vec2(dFdx(vWorld.x), dFdy(vWorld.x))), length(vec2(dFdx(vWorld.z), dFdy(vWorld.z))));
+  vec3 clay = mix(vec3(0.62, 0.27, 0.15), vec3(0.78, 0.43, 0.26), fract(seed * 5.0));
   vec3 top;
   if (tiled) {
     // Rows of curved tiles running down the slope.
     float rows = 0.5 + 0.5 * sin(run * 14.0);
-    float near = 1.0 - smoothstep(0.08, 0.35, fwidth(run));
-    top = clay * mix(1.0, 0.74 + 0.40 * rows, near) * (0.94 + 0.10 * hash(floor(vWorld.xz / 1.3)));
+    top = clay * mix(1.0, 0.74 + 0.40 * rows, 1.0 - smoothstep(0.06, 0.20, metres.x)) * (1.0 + 0.10 * (hash(floor(vWorld.xz / 1.3)) - 0.5) * (1.0 - smoothstep(0.3, 1.0, ground_)));
   } else if (vKind == SHED) {
-    float ribs = 0.5 + 0.5 * sin(run * 4.2);
-    top = mix(vec3(0.74, 0.76, 0.78), vec3(0.86, 0.85, 0.82), fract(seed * 9.0)) * (0.95 + 0.07 * ribs * detail);
+    top = mix(vec3(0.74, 0.76, 0.78), vec3(0.86, 0.85, 0.82), fract(seed * 9.0)) * (0.95 + 0.07 * share(run * 0.67, 0.0, 0.5, metres.x * 0.67));
     // Strips of plastic that let the light in.
-    top = mix(top, vec3(0.62, 0.74, 0.80), step(0.90, fract(run / 17.0)) * detail * 0.7);
+    top = mix(top, vec3(0.62, 0.74, 0.80), share(run / 17.0, 0.90, 1.0, metres.x / 17.0) * 0.7);
   } else {
     // Flat roofs: terracotta paving next to grey gravel next to whitewash, house by house.
-    vec2 patch_ = floor(vWorld.xz / vec2(13.0, 11.0) + seed * 9.0);
-    float finish = hash(patch_);
-    vec3 paved = mix(vec3(0.74, 0.49, 0.35), vec3(0.80, 0.60, 0.45), fract(finish * 7.0));
-    top = finish < 0.46 ? paved : finish < 0.76 ? vec3(0.76, 0.71, 0.62) : vec3(0.86, 0.82, 0.74);
+    float near = 1.0 - smoothstep(1.6, 5.0, ground_);
+    float finish = hash(floor(vWorld.xz / vec2(13.0, 11.0) + seed * 9.0));
+    vec3 paved = mix(vec3(0.70, 0.42, 0.28), vec3(0.80, 0.57, 0.41), fract(finish * 7.0));
+    top = finish < 0.46 ? paved : finish < 0.76 ? vec3(0.73, 0.68, 0.59) : vec3(0.88, 0.85, 0.78);
     top = mix(top, vec3(0.80, 0.77, 0.71), tall * 0.6);
-    top = mix(mix(vec3(0.76, 0.58, 0.45), vec3(0.80, 0.74, 0.64), fract(seed * 3.0)), top, detail * 0.85);
+    top = mix(mix(vec3(0.75, 0.55, 0.41), vec3(0.80, 0.73, 0.62), fract(seed * 3.0)), top, near * 0.85);
+    // Paving slabs, from close by.
+    top *= 1.0 - 0.10 * (1.0 - share(vWorld.x / 1.5, 0.05, 0.95, ground_ * 0.8) * share(vWorld.z / 1.5, 0.05, 0.95, ground_ * 0.8)) * (1.0 - smoothstep(0.15, 0.5, ground_));
   }
   if (vKind == MELTED) {
     // Many roofs in one: some clay, some terrace, by the size of a house.
     float finish = hash(floor(vWorld.xz / 15.0));
-    float seen = 1.0 - smoothstep(6.0, 28.0, max(fwidth(vWorld.x), fwidth(vWorld.z)));
-    top = mix(vec3(0.75, 0.55, 0.41), finish < 0.55 ? clay : vec3(0.80, 0.72, 0.60), seen * 0.8);
+    top = mix(vec3(0.75, 0.55, 0.41), finish < 0.55 ? clay : vec3(0.80, 0.72, 0.60), 0.8 * (1.0 - smoothstep(2.5, 8.0, ground_)));
   }
   diffuseColor.rgb = mix(wall, top, roof);
 `;
 
 const LIT_WINDOWS = /* glsl */ `
   // Three sizes of cell: when single windows get too small to see, groups of them take over,
-  // so a distant wall still glitters instead of turning into flat beige.
-  float quarter = floor(seed * 255.0);
+  // so a distant wall still glitters instead of turning into flat beige. The largest ones fade
+  // to an even glow before they too are smaller than a pixel.
   float home = mix(0.62, 0.86, fract(seed * 17.0));
   float lit = step(home, hash(cell + quarter));
   vec2 group = floor(grid / vec2(3.0, 2.0));
   float litGroup = step(home + 0.04, hash(group + quarter + 31.0)) * 0.55;
   vec2 block = floor(grid / vec2(9.0, 4.0));
-  float litBlock = step(home, hash(block + quarter + 57.0)) * 0.42;
-  float coarse = 1.0 - smoothstep(0.9, 3.0, max(fwidth(grid.x), fwidth(grid.y)));
+  float litBlock = mix((1.0 - home) * 0.42, step(home, hash(block + quarter + 57.0)) * 0.42, 1.0 - smoothstep(0.35, 0.9, max(blur.x / 9.0, blur.y / 4.0)));
+  float coarse = 1.0 - smoothstep(0.35, 0.8, max(blur.x / 3.0, blur.y / 2.0));
   float glow = mix(mix(litBlock, litGroup, coarse), lit * opening * (1.0 - shutter * 0.75 * fine), detail);
   glow *= (1.0 - roof) * crown * isHouse * (1.0 - shopRow * fine);
-  vec3 lamp = mix(vec3(1.0, 0.50, 0.14), vec3(1.0, 0.82, 0.52), hash(mix(group, cell, step(0.5, detail)).yx + seed * 91.0));
+  vec3 lamp = mix(vec3(1.0, 0.50, 0.14), vec3(1.0, 0.82, 0.52), mix(0.5, hash(mix(group, cell, step(0.5, detail)).yx + seed * 91.0), coarse));
   totalEmissiveRadiance += lamp * glow * uNight * 2.4;
   // Shop windows stay lit, in more colours than homes.
   vec3 neon = trade > 0.9 ? vec3(0.5, 0.75, 1.0) : trade > 0.8 ? vec3(0.4, 1.0, 0.7) : vec3(1.0, 0.82, 0.55);

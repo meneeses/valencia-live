@@ -1,6 +1,6 @@
 import { CircleGeometry, BufferAttribute, Group, Mesh, SphereGeometry, type WebGLRenderer } from 'three';
 import { Silhouette } from './bake.ts';
-import { createBuildings, simplifyBuildings } from './buildings.ts';
+import { createBuildings, fadeBuildings, simplifyBuildings } from './buildings.ts';
 import { chooseChunks, chooseEvictions, type Eye } from './chunks.ts';
 import { LAND } from './format.ts';
 import { createGround, createGroundOnSlopes } from './ground.ts';
@@ -20,20 +20,24 @@ interface Chunk {
   group: Group;
   buildings: Mesh;
   model: ChunkModel;
-  /** 0 to 1: how far it has grown out of the ground. */
+  /** 0 to 1: how far it has taken the place of the melted blocks. */
   risen: number;
 }
 
 const PARALLEL_DOWNLOADS = 3;
-const RISE_SECONDS = 1.1;
+const RISE_SECONDS = 0.9;
 /** How long the last arrival has to settle before the shade is painted again. */
 const REPAINT_AFTER_SECONDS = 0.35;
-const SHADE_METRES = 11_000;
+const SHADE_PIXELS = 2_048;
+const SHADE_TEXEL = 5.5;
+const SHADE_METRES = SHADE_PIXELS * SHADE_TEXEL;
 /** After a failed download, how long until it is worth another try. */
 const RETRY_MS = 15_000;
 
 /** From higher up than this, details smaller than a pixel are left out. */
 const SIMPLER_ABOVE = 1_500;
+/** And back only this much lower, or it would switch to and fro at the border. */
+const DETAILED_BELOW = 1_300;
 
 /** The ground, the buildings and the trees of the region, in as much detail as the view needs. */
 export class Region {
@@ -48,6 +52,7 @@ export class Region {
   readonly #limit: number;
   #shadeAt = { x: Infinity, z: Infinity };
   #repaintIn = 0;
+  #far = false;
   #disposed = false;
 
   constructor(options: RegionOptions) {
@@ -55,7 +60,7 @@ export class Region {
     const { base, lite } = options;
     this.#limit = lite ? 7 : 16;
     this.trees = new Trees(lite);
-    this.#shade = new Silhouette(2048, lite ? [1] : [1, 1.6]);
+    this.#shade = new Silhouette(SHADE_PIXELS, lite ? [1] : [1, 1.6]);
 
     const sky = new Mesh(new SphereGeometry(1, 48, 24), skyMaterial());
     sky.renderOrder = -200;
@@ -80,15 +85,20 @@ export class Region {
   /** Call on every frame. Says whether anything that casts a shadow has changed. */
   tick(seconds: number, eye: Eye, renderer: WebGLRenderer): boolean {
     this.#request(eye);
-    const far = eye.distance > SIMPLER_ABOVE;
+    const far = (this.#far = eye.distance > (this.#far ? DETAILED_BELOW : SIMPLER_ABOVE));
     simplifyBuildings(far);
     this.trees.simplify(far);
     let moved = false;
     for (const chunk of this.#chunks.values()) {
       if (chunk.risen >= 1) continue;
       chunk.risen = this.#options.reducedMotion ? 1 : Math.min(1, chunk.risen + seconds / RISE_SECONDS);
-      const eased = 1 - (1 - chunk.risen) ** 3;
-      chunk.buildings.scale.y = chunk.buildings.scale.x * Math.max(0.02, eased);
+      // First the detail comes in over the melted blocks, then those go: never a hole in the city.
+      fadeBuildings(chunk.buildings, Math.min(1, chunk.risen * 2));
+      const block = this.#blocks.get(chunk.model.key);
+      if (block) {
+        fadeBuildings(block, chunk.risen >= 1 ? 1 : Math.min(1, 2 - chunk.risen * 2));
+        block.visible = chunk.risen < 1;
+      }
       moved = true;
     }
 
@@ -97,7 +107,9 @@ export class Region {
     if (strayed && this.#repaintIn <= 0) this.#repaintIn = REPAINT_AFTER_SECONDS;
     if (this.#repaintIn > 0 && (this.#repaintIn -= seconds) <= 0) {
       this.#shadeAt = { ...target };
-      const area = { minX: target.x - SHADE_METRES / 2, minZ: target.z - SHADE_METRES / 2, size: SHADE_METRES };
+      // On whole texels: painted again from a little farther on, every street keeps its shade.
+      const snap = (metres: number) => Math.round(metres / SHADE_TEXEL) * SHADE_TEXEL;
+      const area = { minX: snap(target.x - SHADE_METRES / 2), minZ: snap(target.z - SHADE_METRES / 2), size: SHADE_METRES };
       this.group.updateMatrixWorld(true);
       this.#shade.paint(renderer, this.#casters(), area, { image: uniforms.occlusion, area: uniforms.occlusionArea });
       moved = true;
@@ -156,9 +168,8 @@ export class Region {
     const buildings = createBuildings(model.buildings, model.x, model.z);
     group.add(...ground, buildings);
     this.group.add(group);
+    if (!this.#options.reducedMotion) fadeBuildings(buildings, 0);
     this.#chunks.set(model.key, { group, buildings, model, risen: 0 });
-    const block = this.#blocks.get(model.key);
-    if (block) block.visible = false;
     this.trees.add(model.key, model.trees);
     this.#repaintIn = REPAINT_AFTER_SECONDS;
   }
@@ -166,12 +177,16 @@ export class Region {
   #remove(key: string): void {
     const chunk = this.#chunks.get(key);
     if (!chunk) return;
+    fadeBuildings(chunk.buildings, 1);
     chunk.group.removeFromParent();
     chunk.group.traverse((child) => child instanceof Mesh && child.geometry.dispose());
     this.#chunks.delete(key);
     this.trees.remove(key);
     const block = this.#blocks.get(key);
-    if (block) block.visible = true;
+    if (block) {
+      block.visible = true;
+      fadeBuildings(block, 1);
+    }
     this.#repaintIn = REPAINT_AFTER_SECONDS;
   }
 }

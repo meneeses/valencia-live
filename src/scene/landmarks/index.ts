@@ -34,7 +34,7 @@ export function createLandmarks(hills: HeightGrid): Group {
 const landmarkMaterial = () =>
   litMaterial(
     'landmark',
-    { color: '#ffffff', side: 2 },
+    { color: '#ffffff', side: 2, flatShading: false },
     {
       givesWay: true,
       vertexHead: 'attribute vec4 paint; attribute vec3 lamp; varying vec3 vPaint; varying vec3 vLamp; flat varying float vPattern;',
@@ -45,27 +45,27 @@ const landmarkMaterial = () =>
         float turn = floor(atan(face.x, -face.z) * 12.0 + 0.5) / 12.0;
         float run = dot(vWorld.xz, vec2(cos(turn), sin(turn)));
         float pixel = max(fwidth(vWorld.y), max(fwidth(vWorld.x), fwidth(vWorld.z)));
+        float still = 1.0 - smoothstep(0.35, 1.3, pixel);
         float near = 1.0 - smoothstep(0.25, 1.4, pixel);
         float bar = 0.0;
         vec3 paintHere = vPaint;
         if (vPattern > 0.5 && vPattern < 1.5) {
           // Panes in white frames, each reflecting a slightly different bit of sky.
           vec2 pane = vec2(run / 3.0, vWorld.y / 2.6);
-          vec2 soft = fwidth(pane) + 0.01;
-          vec2 frame = smoothstep(vec2(0.44) - soft, vec2(0.44) + soft, abs(fract(pane) - 0.5));
-          bar = max(frame.x, frame.y) * near;
-          paintHere *= 0.80 + 0.42 * hash(floor(pane)) * near;
+          vec2 soft = pixel * 1.5 / vec2(3.0, 2.6);
+          bar = 1.0 - share(pane.x, 0.06, 0.94, soft.x) * share(pane.y, 0.06, 0.94, soft.y);
+          paintHere *= 1.0 + (0.42 * hash(floor(pane)) - 0.20) * still;
           paintHere = mix(paintHere, vec3(0.90, 0.92, 0.92), bar * 0.75);
         } else if (vPattern > 1.5 && vPattern < 2.5) {
           // Courses of cut stone.
           float course = floor(vWorld.y / 0.9);
           vec2 stone = vec2(run / 1.7 + 0.5 * mod(course, 2.0), vWorld.y / 0.9);
-          float joint = max(smoothstep(0.42, 0.49, abs(fract(stone.x) - 0.5)), smoothstep(0.38, 0.48, abs(fract(stone.y) - 0.5)));
-          paintHere *= 1.0 + near * (0.16 * hash(vec2(floor(stone.x), course)) - 0.08 - 0.16 * joint);
+          float joint = 1.0 - share(stone.x, 0.04, 0.96, pixel) * share(stone.y, 0.07, 0.93, pixel * 1.6);
+          paintHere *= 1.0 + still * (0.16 * hash(vec2(floor(stone.x), course)) - 0.08) - 0.16 * joint * near;
         } else if (vPattern > 2.5 && vPattern < 3.5) {
           // Broken tile, in two blues.
           float chip = hash(floor(vec2(run / 1.6, vWorld.y / 1.6)));
-          paintHere *= 1.0 + near * (0.5 * chip - 0.22);
+          paintHere *= 1.0 + still * (0.5 * chip - 0.22);
         } else if (vPattern > 3.5) {
           float line = 0.5 + 0.5 * sin(run * 3.2);
           float step_ = 0.5 + 0.5 * sin(vWorld.y * 5.0);

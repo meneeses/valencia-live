@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, type MeshLambertMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BEFORE_THE_GROUND, litMaterial } from './materials.ts';
+import { BEFORE_THE_GROUND, litMaterial, NOISE } from './materials.ts';
 
 const BROADLEAF = 0;
 const PALM = 1;
@@ -80,32 +80,34 @@ const treeMaterial = (kind: number): MeshLambertMaterial =>
     { color: '#ffffff', side: kind === PALM ? DoubleSide : 0 },
     {
       givesWay: true,
-      vertexHead: 'varying float vRise; varying float vAcross;',
+      vertexHead: `varying float vRise; varying float vAcross; flat varying float vShade; ${NOISE}`,
       vertex: `
         vRise = position.y; vAcross = length(position.xz);
+        // One shade per tree. By place in the world, it would change as the crown sways.
+        vShade = hash(floor(instanceMatrix[3].xz * 2.0));
         // The top sways a little with the wind that the city measures.
         transformed.xz += uWind * position.y * position.y * 0.035 * sin(uTime * 1.6 + instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17);
       `,
-      fragmentHead: 'varying float vRise; varying float vAcross;',
+      fragmentHead: 'varying float vRise; varying float vAcross; flat varying float vShade;',
       color: COLORS[kind]!,
     },
   );
 
 const COLORS: Record<number, string> = {
   [BROADLEAF]: /* glsl */ `
-    float kindOf = hash(floor(vWorld.xz / 9.0));
+    float kindOf = vShade;
     vec3 leaf = mix(vec3(0.30, 0.45, 0.16), vec3(0.48, 0.60, 0.26), kindOf);
     // Under the crown it is dark, and light comes through at the top.
     leaf *= mix(0.55, 1.18, smoothstep(0.30, 1.0, vRise));
     diffuseColor.rgb = vRise < 0.33 && vAcross < 0.2 ? vec3(0.40, 0.31, 0.22) : leaf;
   `,
   [PALM]: /* glsl */ `
-    vec3 frond = mix(vec3(0.33, 0.44, 0.18), vec3(0.50, 0.58, 0.28), hash(floor(vWorld.xz / 5.0)));
+    vec3 frond = mix(vec3(0.33, 0.44, 0.18), vec3(0.50, 0.58, 0.28), vShade);
     vec3 trunk = vec3(0.52, 0.42, 0.31) * (0.86 + 0.22 * step(0.5, fract(vRise * 14.0)));
     diffuseColor.rgb = vAcross < 0.075 && vRise < 0.9 ? trunk : frond * mix(0.7, 1.15, smoothstep(0.7, 1.05, vRise));
   `,
   [CONIFER]: /* glsl */ `
-    diffuseColor.rgb = mix(vec3(0.18, 0.32, 0.17), vec3(0.28, 0.42, 0.22), hash(floor(vWorld.xz / 9.0))) * mix(0.6, 1.15, vRise);
+    diffuseColor.rgb = mix(vec3(0.18, 0.32, 0.17), vec3(0.28, 0.42, 0.22), vShade) * mix(0.6, 1.15, vRise);
   `,
 };
 
