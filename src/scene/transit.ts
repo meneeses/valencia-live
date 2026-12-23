@@ -101,9 +101,11 @@ export class Transit {
     return shown?.visible ? shown : null;
   }
 
-  *visible(): Generator<{ vehicle: Vehicle; x: number; z: number; length: number }> {
-    for (const { vehicle, visible, x, z } of this.#shown.values()) {
-      if (visible) yield { vehicle, x, z, length: lengthOfStock(STOCK[vehicle.mode]) * this.#scale.value };
+  /** Everything on screen, each with the vector from its middle to its front. */
+  *visible(): Generator<{ vehicle: Vehicle; x: number; z: number; toFront: [x: number, z: number] }> {
+    for (const { vehicle, visible, x, z, dx, dz } of this.#shown.values()) {
+      const half = (lengthOfStock(STOCK[vehicle.mode]) / 2) * this.#scale.value;
+      if (visible) yield { vehicle, x, z, toFront: [dx * half, dz * half] };
     }
   }
 

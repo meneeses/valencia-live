@@ -94,7 +94,7 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
         float door = step(abs(fract(vAt.z / 5.6 + 0.5) - 0.5), 0.10) * step(up, 0.80);
         paint = mix(paint, paint * 0.6 + 0.28, door * 0.5 * (front ? 0.0 : 1.0));
         if (isRoof) paint = mix(vec3(0.66, 0.67, 0.68), vec3(0.50), step(0.62, fract(vAt.z / 5.0)) * step(abs(vAt.x), 0.8));
-        diffuseColor.rgb = certain ? paint : mix(paint, line * 0.8 + 0.2, 0.55);
+        diffuseColor.rgb = certain ? paint : mix(paint, line, 0.8);
       `,
       emissive: /* glsl */ `
         totalEmissiveRadiance += vec3(1.0, 0.86, 0.62) * window * (front ? 0.2 : 1.0) * uNight * 1.3 * (certain ? 1.0 : 0.4);

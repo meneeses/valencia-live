@@ -395,8 +395,8 @@ export class CityScene {
       const [x, z] = project(place.lon, place.lat);
       return new Vector3(x, y, z);
     };
-    for (const { vehicle, x, z } of this.#transit?.visible() ?? []) {
-      yield { selection: { layer: vehicle.mode === 'bus' ? 'buses' : 'rail', id: vehicle.id }, foot: new Vector3(x, 0, z), top: new Vector3(x, 4 * lift, z) };
+    for (const { vehicle, x, z, toFront } of this.#transit?.visible() ?? []) {
+      yield { selection: { layer: vehicle.mode === 'bus' ? 'buses' : 'rail', id: vehicle.id }, foot: new Vector3(x - toFront[0], 2, z - toFront[1]), top: new Vector3(x + toFront[0], 2, z + toFront[1]) };
     }
     if (!this.#hidden.has('air')) {
       for (const place of air) {
