@@ -23,6 +23,10 @@ interface Shot {
   follow?: boolean;
   /** Looks for this and opens the first answer. */
   search?: string;
+  /** Opens this line. */
+  line?: string;
+  /** Plans a trip between these two. */
+  trip?: [string, string];
 }
 
 const LAPTOP = { width: 1440, height: 810 };
@@ -37,6 +41,8 @@ const SHOTS: Shot[] = [
   { path: 'docs/port.png', ...LAPTOP, minutes: 16 * 60, view: { x: 3_900, z: 3_700, distance: 900, from: 285, pitch: 20 } },
   { path: 'docs/train.png', ...LAPTOP, minutes: 13 * 60, follow: true },
   { path: 'docs/search.png', ...LAPTOP, minutes: 11 * 60, search: 'estació del nord' },
+  { path: 'docs/line.png', ...LAPTOP, minutes: 11 * 60, line: 'bus-95' },
+  { path: 'docs/trip.png', ...LAPTOP, minutes: 11 * 60, trip: ['estació del nord', 'malvarrosa'] },
   { path: 'docs/unplugged.png', ...LAPTOP, minutes: 12.5 * 60, panel: true, unplug: [/Renfe live map/, /Renfe open feed/, /Valenbisi/] },
   { path: 'docs/mobile.png', width: 390, height: 844, minutes: 12.5 * 60 },
   {
@@ -88,7 +94,7 @@ async function followTrain(page: Page): Promise<void> {
 
 const only = process.argv.slice(2);
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
-for (const { path, width, height, minutes, view, css, unplug = [], panel, follow, search } of SHOTS) {
+for (const { path, width, height, minutes, view, css, unplug = [], panel, follow, search, line, trip } of SHOTS) {
   if (only.length && !only.some((name) => path.includes(name))) continue;
   const page = await browser.newPage({ viewport: { width, height } });
   await page.goto(`${URL_BASE}?notour`);
@@ -103,6 +109,21 @@ for (const { path, width, height, minutes, view, css, unplug = [], panel, follow
     await page.waitForTimeout(1_500);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(7_000);
+  }
+  if (line) {
+    await page.getByRole('combobox').fill(line.replace('-', ' '));
+    await page.waitForTimeout(1_500);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(7_000);
+  }
+  if (trip) {
+    await page.locator('.ways-in button').nth(1).click();
+    for (const [i, place] of trip.entries()) {
+      await page.locator('.trip input').nth(i).fill(place);
+      await page.waitForTimeout(1_500);
+      await page.keyboard.press('Enter');
+    }
+    await page.waitForTimeout(6_000);
   }
   for (const name of unplug) await page.getByRole('switch', { name }).first().click();
   if (unplug.length) await page.waitForTimeout(12_000);

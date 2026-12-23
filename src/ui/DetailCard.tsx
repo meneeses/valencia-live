@@ -9,6 +9,7 @@ import type { Network } from '../domain/timetable.ts';
 import { FORGET_MS, type Vehicle } from '../domain/transit.ts';
 import { useNow } from './hooks.ts';
 import type { Copy } from './i18n.ts';
+import type { LineView } from './Lines.tsx';
 import { clock } from './SourcesPanel.tsx';
 
 const network = tracks as unknown as Network;
@@ -21,6 +22,7 @@ interface Props {
   /** Opened with the keyboard: the focus goes to the card, and Escape brings it back. */
   takeFocus: boolean;
   onFollow: (id: string | null, ride?: boolean) => void;
+  onLine: (view: LineView) => void;
   onClose: () => void;
 }
 
@@ -37,7 +39,7 @@ export function DetailCard(props: Props) {
   );
 }
 
-function VehicleCard({ copy, state, selection, following, onFollow, onClose }: Props) {
+function VehicleCard({ copy, state, selection, following, onFollow, onLine, onClose }: Props) {
   const now = useNow();
   const found = findVehicle(state, selection.id);
   const last = useRef(found);
@@ -89,6 +91,11 @@ function VehicleCard({ copy, state, selection, following, onFollow, onClose }: P
             </button>
           </div>
         </>
+      )}
+      {vehicle.lineId && vehicle.mode !== 'longDistance' && (
+        <button type="button" className="link see-line" onClick={() => onLine({ id: vehicle.lineId, ...(vehicle.destination && { towards: vehicle.destination }) })}>
+          {copy.lines.see(vehicle.line)}
+        </button>
       )}
       <p className="origin" data-origin={reading.origin}>
         <b className="basis" data-basis={vehicle.basis}>{vehicle.basis === 'live' ? copy.panel.live : copy.panel.timetable}</b> {copy.sources[reading.sourceId]}

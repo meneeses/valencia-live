@@ -78,7 +78,7 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
 @media (hover: hover) {
   .chip:hover, .wide:hover { background: var(--cobalt); color: var(--glaze); }
   .chip:hover .icon { color: inherit; }
-  .map-tools button:hover, .rows button:hover, .shortcuts button:not(.near-me):hover { background: var(--glaze-dim); }
+  .map-tools button:hover, .rows button:hover, .shortcuts button:not(.near-me, [aria-pressed='true']):hover { background: var(--glaze-dim); }
 }
 .quiet { background: none; border: 0; font-size: 26px; line-height: 1; padding: 0; width: 32px; height: 32px; margin: -5px -8px 0 0; color: var(--cobalt); border-radius: 3px; }
 .quiet:hover { background: var(--glaze-dim); }
@@ -183,6 +183,96 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
 .departures li { display: flex; align-items: center; gap: 10px; min-height: 36px; }
 .departures span:not(.plate) { flex: 1; }
 .departures .plate { min-width: 34px; font: 400 15px/1 var(--sign); padding: 4px 5px 2px; border-width: 2.5px; }
+
+/* ---- lines and journeys ---- */
+.ways-in { display: flex; gap: 8px; margin-top: 8px; }
+.ways-in button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 8px; background: none; border: 1.5px solid var(--cobalt); border-radius: 3px; color: var(--cobalt); font-weight: 700; white-space: nowrap; }
+.ways-in button:is(:hover, [aria-pressed='true']) { background: var(--cobalt); color: var(--glaze); }
+.ways-in button:is(:hover, [aria-pressed='true']) .icon { color: inherit; }
+.lines h2 { font-size: 21px; }
+.lines .vehicle > span:last-child { font-size: 19px; }
+.lines .back { display: block; font: 700 14px/1.2 var(--text); }
+.head-tools { display: flex; gap: 10px; }
+.star .icon { display: block; margin: 5px auto; width: 23px; height: 23px; }
+.star[aria-pressed='true'] .icon { fill: var(--saffron); }
+.filter { display: flex; align-items: center; gap: 8px; height: 42px; margin-top: 9px; padding: 0 10px; background: var(--glaze-dim); border: 1.5px solid var(--line); border-radius: 3px; }
+.filter:focus-within { border-color: var(--cobalt); outline: 3px solid var(--saffron); outline-offset: 1px; }
+.filter input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; box-shadow: none; font-size: 17px; }
+.filter input::placeholder { color: var(--ink-soft); opacity: 1; }
+.lines .shortcuts { padding: 8px 0 0; border: 0; }
+.shortcuts button[aria-pressed='true'], .when button[aria-pressed='true'], .when label[data-on='true'], .ways button[aria-pressed='true'] { background: var(--cobalt); border-color: var(--cobalt); color: var(--glaze); }
+.plate.small { display: inline-block; min-width: 36px; font: 400 15px/1 var(--sign); padding: 4px 5px 2px; border-width: 2.5px; color: var(--cobalt); background: var(--glaze); }
+.line-list, .fleet, .strip, .journeys, .steps, .plates, .stop-times ul { list-style: none; padding: 0; }
+.line-list li + li, .fleet li + li, .journeys > li + li { border-top: 1px solid var(--line); }
+.line-list button { width: 100%; display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 4px 2px; background: none; border: 0; text-align: left; line-height: 1.2; }
+.line-list small { display: block; color: var(--ink-soft); font-size: 14px; }
+@media (hover: hover) { .line-list button:hover, .fleet li > button:not(.wide):hover, .strip button:not(.link):hover, .journeys > li > button:hover, .departures button:hover { background: var(--glaze-dim); } }
+.ways { display: grid; gap: 5px; margin-top: 10px; }
+.ways button { text-align: left; background: none; border: 1.5px solid var(--line); border-radius: 3px; min-height: 36px; padding: 5px 10px; line-height: 1.15; }
+.every { margin-top: 9px; font-weight: 700; }
+.fleet li > button:not(.wide) { width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; padding: 4px 2px; background: none; border: 0; text-align: left; line-height: 1.2; }
+.fleet small { display: block; font-size: 13px; margin-top: 2px; }
+.fleet em { font-style: normal; font-weight: 700; color: var(--cobalt); text-decoration: underline; text-underline-offset: 2px; }
+.fleet li[data-chosen='true'] { background: var(--glaze-dim); }
+.fleet .wide { margin: 2px 0 8px; }
+
+/* The line itself: its colour runs down the page, and the buses stand on it between their stops. */
+.strip { margin-top: 2px; }
+.strip > li { position: relative; padding-left: 40px; }
+.strip > li::before { content: ''; position: absolute; left: 16px; top: 0; bottom: 0; width: 6px; background: var(--line-color); }
+.strip > li:first-child::before { top: 18px; }
+.strip > li:last-child:not([data-open='true'])::before { bottom: calc(100% - 18px); }
+.strip > li > button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 3px 2px; background: none; border: 0; text-align: left; line-height: 1.15; }
+.strip > li > button::before { content: ''; position: absolute; left: 13px; top: 12px; width: 12px; height: 12px; border-radius: 50%; background: var(--glaze); border: 3px solid var(--line-color); }
+.strip > li[data-open='true'] > button { font-weight: 700; }
+.strip > li[data-open='true'] > button::before { background: var(--saffron); }
+.strip time { flex: none; color: var(--ink-soft); font-weight: 400; }
+.mark { position: absolute; z-index: 1; left: 5px; top: -14px; width: 28px; height: 26px; display: grid; place-items: center; border-radius: 3px; background: var(--sea); box-shadow: 0 0 0 2px var(--glaze); }
+.mark .icon { width: 19px; height: 19px; color: #fff; }
+.mark[data-basis='timetable'] { background: var(--glaze); box-shadow: 0 0 0 2px var(--glaze), inset 0 0 0 1.5px var(--ink-soft); }
+.mark[data-basis='timetable'] .icon { color: var(--ink-soft); }
+.strip > li:first-child .mark { top: 4px; }
+.stop-times { padding: 2px 0 12px; }
+.stop-times ul { display: flex; flex-wrap: wrap; gap: 6px; }
+.stop-times li { min-width: 62px; padding: 5px 9px 4px; border: 1.5px solid var(--line); border-radius: 3px; line-height: 1.15; }
+.stop-times li[data-live='true'] { border-color: var(--sea); background: color-mix(in srgb, var(--sea) 10%, transparent); }
+.stop-times small { display: block; font-size: 13px; color: var(--ink-soft); }
+.day { margin-top: 9px; font-size: 14.500px; }
+.day > div { display: grid; grid-template-columns: 30px 1fr; border-top: 1px solid var(--line); padding: 2px 0; }
+.day dt { font-weight: 700; color: var(--cobalt); }
+.day dd { margin: 0; white-space: pre-wrap; }
+.links { display: flex; gap: 16px; margin-top: 6px; }
+.see-line { display: block; margin-top: 9px; }
+.go { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
+.go:hover .icon { color: inherit; }
+.plates { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 3px; }
+.plates button { padding: 0; background: none; border: 0; border-radius: 3px; min-height: 32px; }
+.plates button:hover .plate { background: var(--cobalt); color: var(--glaze); }
+.departures button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 2px; background: none; border: 0; text-align: left; }
+.departures b[data-live='true'] { color: var(--sea); }
+.departures b[data-live='true']::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sea); margin-right: 6px; }
+.ends { position: relative; display: grid; gap: 7px; margin-top: 10px; padding-right: 46px; }
+.place-field label { display: grid; grid-template-columns: 52px 1fr; align-items: center; height: 44px; padding-left: 10px; background: var(--glaze-dim); border: 1.5px solid var(--cobalt); border-radius: 3px; }
+.place-field label:focus-within { background: #fff; outline: 3px solid var(--saffron); outline-offset: 1px; }
+.place-field label small { color: var(--ink-soft); }
+.place-field input { min-width: 0; height: 100%; border: 0; background: none; outline: none; box-shadow: none; font-size: 17px; text-overflow: ellipsis; }
+.place-field input::placeholder { color: var(--ink-soft); opacity: 1; }
+.place-field .results { position: static; margin-top: 7px; box-shadow: none; max-height: 330px; }
+.place-field .results .shortcuts { padding: 8px 10px; }
+.swap { position: absolute; right: 0; top: 0; width: 38px; height: 95px; display: grid; place-items: center; background: none; border: 1.5px solid var(--line); border-radius: 3px; }
+.swap:hover { background: var(--glaze-dim); }
+.when { display: flex; gap: 7px; margin: 9px 0 4px; }
+.when > * { min-height: 38px; padding: 4px 11px; display: inline-flex; align-items: center; gap: 7px; background: none; border: 1.5px solid var(--line); border-radius: 3px; }
+.when input { border: 0; background: none; font-weight: 700; }
+.journeys { margin-top: 6px; }
+.journeys > li > button { width: 100%; display: grid; grid-template-columns: minmax(56px, auto) minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 50px; padding: 5px 2px; background: none; border: 0; text-align: left; }
+.journeys > li > button > b { white-space: nowrap; font: 400 18px/1 var(--sign); color: var(--cobalt); }
+.legs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.journeys time { color: var(--ink-soft); }
+.steps { padding-bottom: 10px; }
+.steps li { display: grid; grid-template-columns: 22px 1fr; gap: 9px; padding: 6px 0; line-height: 1.3; }
+.steps strong { display: block; margin-bottom: 2px; }
+.steps .link { padding: 0; }
 
 /* ---- search ---- */
 .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--cobalt); }
@@ -300,6 +390,12 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
   .source { min-height: 34px; }
   .card { max-height: 46dvh; align-self: end; }
   .rows button { min-height: 44px; }
+  .lines.card { max-height: 56dvh; }
+  .strip > li > button { min-height: 42px; }
+  .strip > li > button::before { top: 15px; }
+  .overlay[data-card='true'] .summary, .overlay[data-open='true'] .corner { display: none; }
+  /* On the way with a bus the map comes first. */
+  .lines[data-following='true'] > :not(header, .fleet), .lines[data-following='true'] .fleet li:not([data-chosen='true']) { display: none; }
   .overlay .map-tools { bottom: auto; top: 46%; right: 12px; }
   .overlay[data-card='true'] :is(.map-tools, .headline [role='status']:not(.visually-hidden)) { display: none; }
   .map-tools .optional { display: none; }
@@ -314,6 +410,17 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
   .credits { left: 6px; right: 6px; bottom: 3px; font-size: 10.5px; line-height: 1.2; text-align: center; padding: 1px 3px; }
   .track input { height: 16px; border-radius: 8px; }
   .sign { font-size: 11.5px; padding: 2px 6px 1px; }
+}
+
+/* The lines get the whole height of the screen, and the bottom row what is left beside them. */
+@media (min-width: 760px) {
+  .overlay[data-open='true'] { grid-template-areas: 'head . corner' 'head caption panel' 'card caption panel' 'card tools tools'; }
+  .overlay[data-open='true'] .headline :is(.summary, .weather) { display: none; }
+}
+@media (min-width: 760px) and (max-width: 1699px) {
+  .overlay[data-open='true'] .layers { gap: 0; }
+  .overlay[data-open='true'] .layers label { padding: 6px 7px; }
+  .overlay[data-open='true'] .layers span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 @media (prefers-reduced-motion: reduce) {

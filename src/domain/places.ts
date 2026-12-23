@@ -36,7 +36,7 @@ export const LANDMARKS: readonly Destination[] = [
   { name: 'Camp de Mestalla', also: ['Estadio de Mestalla', 'Mestalla stadium'], lon: -0.3583, lat: 39.4746, distance: 560 },
   { name: 'Castell de Sagunt', also: ['Castillo de Sagunto', 'Sagunto Castle', 'Teatre Romà', 'Teatro Romano'], lon: -0.27946, lat: 39.67628, distance: 900, from: 118 },
   { name: 'Jardí del Túria', also: ['Jardín del Turia', 'Turia Gardens'], lon: -0.3665, lat: 39.4745, distance: 1_300 },
-  { name: 'Platja de la Malva-rosa', also: ['Playa de la Malvarrosa', 'Malvarrosa beach'], lon: -0.3245, lat: 39.4795, distance: 1_500 },
+  { name: 'Platja de la Malva-rosa', also: ['Playa de la Malvarrosa', 'Malvarrosa', 'Malvarrosa beach'], lon: -0.3245, lat: 39.4795, distance: 1_500 },
 ];
 
 const SPANISH_TOWNS: Record<string, readonly string[]> = {

@@ -22,6 +22,11 @@ describe('around', () => {
 describe('shared links', () => {
   const view = { x: 1000, z: -500, distance: 640, from: 215, pitch: 26 };
 
+  it('open a line, and nothing that is not the name of one', () => {
+    expect(fromHash(toHash({ view, line: 'bus-C2' }))!.line).toBe('bus-C2');
+    expect(fromHash(`${toHash({ view })}&line=<script>`)!.line).toBeUndefined();
+  });
+
   it('open what was shared', () => {
     const back = fromHash(toHash({ view, pin: { x: 10, z: 20 }, open: { layer: 'bikes', id: '12' } }))!;
     expect(back.view.x).toBeCloseTo(1000, -1);

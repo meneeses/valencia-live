@@ -92,7 +92,7 @@ A câmera fica atrás dele, a uma distância que depende do comprimento do veíc
 
 - Se a fonte principal trava em vez de cair, a reserva demora até uns 20 segundos para entrar, porque antes há três timeouts de 6 segundos. A saída seria uma chamada paralela depois de um ou dois segundos ("hedged request"), com mais carga sobre serviços gratuitos.
 - A cena 3D e os componentes não têm teste automatizado. O que tem teste é a lógica: resiliência, adaptadores, domínio e o arquivo da cidade.
-- O mapa em vivo da Renfe e a camada da EMT são públicos, mas não achei termos de reutilização para eles, nem para o horário da Metrovalencia (os links estão no README). Podem mudar sem aviso; por isso há reserva para os trens. Para os ônibus não há.
+- O mapa em vivo da Renfe e a camada da EMT são públicos, mas não achei termos de reutilização para eles, nem para o horário da Metrovalencia (os links estão no README). Podem mudar sem aviso; por isso há reserva para os trens. Para a posição dos ônibus não há: sem ela, a linha aberta mostra só o que o horário espera.
 - Só uma parte dos ônibus informa a posição. A tela mostra quantos.
 - O estado do tráfego vem sem horário. A tela diz isso, mas não dá para saber se o dado parou de atualizar.
 

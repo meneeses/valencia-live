@@ -20,6 +20,8 @@ export const uniforms = {
   night: { value: 0 } as IUniform<number>,
   /** World metres per unit of viewing distance; keeps thin things visible from far away. */
   lift: { value: 1 } as IUniform<number>,
+  /** Metres across one pixel, for each metre of distance. */
+  pixel: { value: 0.001 } as IUniform<number>,
   occlusion: { value: null } as IUniform<Texture | null>,
   /** min x, min z, 1/width, 1/depth of the occlusion texture. */
   occlusionArea: { value: [0, 0, 1, 1] as number[] },
@@ -63,6 +65,8 @@ export interface Patch {
   vertexHead?: string;
   /** Runs after `transformed` exists, in object space. */
   vertex?: string;
+  /** Runs once the point is on the screen. */
+  projected?: string;
   fragmentHead?: string;
   /** Runs once `diffuseColor` is set. */
   color?: string;
@@ -90,7 +94,8 @@ export function litMaterial(name: string, parameters: MeshLambertMaterialParamet
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${common}\n${WORLD_VARYING}\n${patch.vertexHead ?? ''}`)
       .replace('#include <beginnormal_vertex>', material.flatShading ? UP_NORMAL : '#include <beginnormal_vertex>')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${patch.vertex ?? ''}\n${WORLD_COMPUTE}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${patch.vertex ?? ''}\n${WORLD_COMPUTE}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${patch.projected ?? ''}`);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',

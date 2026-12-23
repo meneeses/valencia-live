@@ -35,10 +35,13 @@ export function openZip(path) {
     const lines = createInterface({ input: entry.method === 8 ? bytes.pipe(createInflateRaw()) : bytes, crlfDelay: Infinity });
     let header = null;
     for await (const line of lines) {
-      const cells = line.replace(/^\uFEFF/, '').split(',').map((cell) => cell.trim().replace(/^"|"$/g, ''));
+      const cells = cellsOf(line.replace(/^\uFEFF/, ''));
       if (!header) header = cells;
       else if (line) yield Object.fromEntries(header.map((key, i) => [key, cells[i] ?? '']));
     }
   }
   return { rows };
 }
+
+/** A comma between quotes belongs to the text. */
+const cellsOf = (line) => (line.includes('"') ? [...line.matchAll(/(?:^|,)(?:\s*"((?:[^"]|"")*)"\s*|([^,]*))/g)].map(([, quoted, bare]) => (quoted?.replaceAll('""', '"') ?? bare).trim()) : line.split(',').map((cell) => cell.trim()));

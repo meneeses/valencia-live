@@ -17,7 +17,11 @@ async function save(url, file) {
 await save('https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip', 'renfe.zip');
 await save('https://www.metrovalencia.es/google_transit_feed/google_transit.zip', 'metro.zip');
 
-// The bus service has one group per line, each with its route and its stops.
+// The bus company's timetable is replaced every few weeks, under another name each time.
+const { result } = await (await fetch('https://opendata.vlci.valencia.es/api/3/action/package_show?id=google-transit-lines-stops-bus-schedules')).json();
+await save(result.resources.find(({ url }) => url.endsWith('.zip')).url, 'emt-gtfs.zip');
+
+// The night lines are not in it. The city's map has one group per line, each with its route and its stops.
 const EMT = 'https://geoportal.valencia.es/server/rest/services/EMT/Seguimiento_EMT/MapServer';
 await save(`${EMT}?f=json`, 'emt.json');
 const { layers } = await (await fetch(`${EMT}?f=json`)).json();

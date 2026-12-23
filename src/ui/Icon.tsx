@@ -23,6 +23,10 @@ const SHAPES = {
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   home: 'M4 11.500 12 5l8 6.500M6.500 10v9h11v-9',
+  star: 'M12 3.500l2.600 5.500 6 .800-4.400 4.200 1.100 6L12 17l-5.300 3 1.100-6L3.400 9.800l6-.800L12 3.500Z',
+  walk: 'M13 3.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3ZM12 9l-1.500 5.500 3.500 2.500 1 4M10.500 14.500 7.500 21M12 9 8.500 10.500 7.500 13.500M12 9l3 3 3 .500',
+  swap: 'M8 4v15M4.500 15.500 8 19l3.500-3.500M16 20V5M12.500 8.500 16 5l3.500 3.500',
+  route: 'M6 16.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM18 3.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8 18.500h7a3.250 3.250 0 0 0 0-6.500H9a3.250 3.250 0 0 1 0-6.500h7',
   share: 'M12 15V4M8 7.500 12 3.500l4 4M5 12v8h14v-8',
   play: 'M8 5v14l11-7L8 5Z',
   pause: 'M8 5v14M16 5v14',
@@ -42,6 +46,7 @@ const KIND_ICONS: Record<string, IconName> = {
 
 export const iconFor = ({ group, kind, ref }: { group: string; kind?: string | undefined; ref?: { layer: string } }): IconName => {
   if (group === 'vehicle') return ref?.layer === 'buses' ? 'bus' : 'station';
+  if (group === 'line' || group === 'busstop') return 'bus';
   if (group === 'poi') return KIND_ICONS[kind ?? ''] ?? 'pin';
   return group in SHAPES ? (group as IconName) : 'pin';
 };

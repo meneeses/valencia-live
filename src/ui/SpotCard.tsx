@@ -10,6 +10,10 @@ import { metres } from './format.ts';
 import { useNow } from './hooks.ts';
 import type { Copy, Lang } from './i18n.ts';
 import { Icon, type IconName } from './Icon.tsx';
+import type { LineView } from './Lines.tsx';
+import { Plate } from './Plate.tsx';
+import { useTransit, vehiclesOf } from './transit-data.ts';
+import { board, linesNear } from '../domain/lines.ts';
 import { areaOf } from './Search.tsx';
 import { clock } from './SourcesPanel.tsx';
 
@@ -20,6 +24,9 @@ interface Props {
   spot: Entry;
   fixed: readonly Entry[];
   takeFocus: boolean;
+  network: Network | null;
+  onLine: (view: LineView) => void;
+  onGetThere: () => void;
   onGo: (entry: Entry) => void;
   onOpen: (selection: Selection) => void;
   onClose: () => void;
@@ -27,9 +34,11 @@ interface Props {
 
 const STATION_METRES = 1_500;
 const SHOWN = 5;
+const WALK_TO_STOP_METRES = 400;
+const ON_THE_BOARD = 8;
 
 /** A place on the map and what is around it at this moment. */
-export function SpotCard({ copy, lang, state, spot, fixed, takeFocus, onGo, onOpen, onClose }: Props) {
+export function SpotCard({ copy, lang, state, spot, fixed, takeFocus, network, onLine, onGetThere, onGo, onOpen, onClose }: Props) {
   const at = spot.at!;
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -42,6 +51,7 @@ export function SpotCard({ copy, lang, state, spot, fixed, takeFocus, onGo, onOp
     [at, bikes.reading, parking.reading, air.reading],
   );
   const station = useMemo(() => (spot.group === 'station' ? null : nearest(fixed.filter(({ group }) => group === 'station'), at, STATION_METRES)), [fixed, spot, at]);
+  const close = useMemo(() => (network ? linesNear(network, at, WALK_TO_STOP_METRES).filter(({ line }) => network.lines[line]!.mode !== 'longDistance') : []), [network, at]);
   const area = areaOf(at);
   const what = (spot.kind && copy.search.kindNames[spot.kind]) || (spot.name ? copy.search.groups[spot.group] : null);
   const fact = factAbout(spot.name, lang);
@@ -64,7 +74,25 @@ export function SpotCard({ copy, lang, state, spot, fixed, takeFocus, onGo, onOp
         </button>
       </header>
       {fact && <p className="fact">{fact}</p>}
-      {spot.stop && <Departures copy={copy} station={{ stop: spot.stop, ...at }} />}
+      <button type="button" className="wide go" onClick={onGetThere}>
+        <Icon name="route" /> {copy.trip.title}
+      </button>
+      {spot.group === 'busstop' && spot.stop && <StopBoard copy={copy} state={state} stop={spot.stop} onLine={onLine} />}
+      {spot.group !== 'busstop' && spot.stop && <Departures copy={copy} station={{ stop: spot.stop, ...at }} />}
+      {spot.group !== 'busstop' && close.length > 0 && network && (
+        <>
+          <h3>{copy.lines.stopLines}</h3>
+          <ul className="plates">
+            {close.map(({ line, stop, metres: far }) => (
+              <li key={line}>
+                <button type="button" onClick={() => onLine({ id: line, stop: stop.id })} title={`${stop.name}, ${metres(far)}`} aria-label={`${copy.search.groups.line} ${network.lines[line]!.name}, ${stop.name}, ${metres(far)}`}>
+                  <Plate {...network.lines[line]!} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <h3>{copy.spot.around}</h3>
       {rows.length === 0 ? (
         <p className="nothing">{copy.spot.nothing}</p>
@@ -83,6 +111,38 @@ export function SpotCard({ copy, lang, state, spot, fixed, takeFocus, onGo, onOp
         </ul>
       )}
     </section>
+  );
+}
+
+/** What comes to a bus stop next, whatever its line. */
+function StopBoard({ copy, state, stop, onLine }: { copy: Copy; state: CityState; stop: string; onLine: (view: LineView) => void }) {
+  const now = useNow(10_000);
+  const data = useTransit();
+  const beat = Math.floor(now / 15_000);
+  const coming = useMemo(() => (data && data !== 'failed' ? board(data.lines, data.network, stop, vehiclesOf(state), beat * 15_000, 90 * 60_000).slice(0, ON_THE_BOARD) : null), [data, stop, state.buses.reading, beat]);
+  return (
+    <>
+      <h3>{copy.spot.departures}</h3>
+      {!coming?.length ? (
+        <p className="nothing">{coming ? copy.spot.noDepartures : data === 'failed' ? copy.spot.departuresFailed : copy.lines.loading}</p>
+      ) : (
+        <ul className="departures">
+          {coming.map(({ line, towards, at, live }) => {
+            const minutes = Math.max(0, Math.round((at - now) / 60_000));
+            return (
+              <li key={`${line.id}${towards}${at}`}>
+                <button type="button" onClick={() => onLine({ id: line.id, stop, towards })}>
+                  <Plate {...line} />
+                  <span>{towards}</span>
+                  <b data-live={live} title={live ? copy.panel.live : copy.panel.timetable}>{minutes < 60 ? copy.spot.inMinutes(minutes) : clock(at, false)}</b>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="source-note">{copy.spot.byTimetable}</p>
+    </>
   );
 }
 

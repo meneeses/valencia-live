@@ -74,7 +74,7 @@ export function Search({ copy, lang, state, fixed, loading, onOpen, from, onGo, 
     input.current?.blur();
   };
   const go = ({ entry }: Hit) => {
-    if (entry.group !== 'vehicle' && !entry.ref) {
+    if (entry.group !== 'vehicle' && entry.group !== 'line' && !entry.ref) {
       const next = [entry.name, ...recent.filter((name) => name !== entry.name)].slice(0, KEPT);
       setRecent(next);
       memory.set('recent', JSON.stringify(next));
@@ -174,8 +174,8 @@ export function Search({ copy, lang, state, fixed, loading, onOpen, from, onGo, 
   );
 }
 
-function detailOf(copy: Copy, entry: Entry): string {
-  if (entry.group === 'vehicle') return entry.detail ?? '';
+export function detailOf(copy: Copy, entry: Entry): string {
+  if (entry.group === 'vehicle' || entry.group === 'line') return entry.detail ?? '';
   const what = (entry.kind && copy.search.kindNames[entry.kind]) || copy.search.groups[entry.group];
   if (!entry.at || entry.group === 'town' || entry.group === 'zone') return what;
   return `${what}, ${areaOf(entry.at)}`;

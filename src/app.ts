@@ -33,6 +33,9 @@ export const loadPlaces = once(() => ownFile<PlacesFile>('places.json'));
 
 export const loadTimetables = once(() => Promise.all([ownFile<Timetable>('transit/trains.json'), ownFile<Timetable>('transit/metro.json')]));
 
+/** The buses too. Four times the size of the others, so only for those who look at lines. */
+export const loadAllTimetables = once(async () => [...(await loadTimetables()), await ownFile<Timetable>('transit/bus.json')]);
+
 /** Written on this device and never sent anywhere. */
 export const memory = {
   get(key: string): string | null {

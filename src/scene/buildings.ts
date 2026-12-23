@@ -79,6 +79,9 @@ const buildingMaterial = (fade: IUniform<number> | null): MeshLambertMaterial =>
       vertexHead: 'attribute vec4 traits; attribute float run; varying float vRun; varying float vLevel; flat varying float vSeed; flat varying float vHeight; flat varying float vKind;',
       // What is the same all over a building must not be blended across it: rounding would make it flicker.
       vertex: 'vSeed = traits.x / 255.0; vLevel = traits.y / 255.0; vHeight = traits.z; vKind = traits.w; vRun = run;',
+      // The map has buildings with a wall in common, one on top of the other. Each moves a hair towards
+      // the eye, by its number: the same one always wins, instead of the two flickering through each other.
+      projected: 'gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1.0 - vSeed * 0.0012), 1.0);',
       fragmentHead: `
         ${fade ? 'uniform float uFade;' : ''}
         varying float vRun; varying float vLevel; flat varying float vSeed; flat varying float vHeight; flat varying float vKind;
@@ -254,14 +257,15 @@ const LIT_WINDOWS = /* glsl */ `
   float home = mix(0.62, 0.86, fract(seed * 17.0));
   float lit = step(home, hash(cell + quarter));
   vec2 group = floor(grid / vec2(3.0, 2.0));
-  float litGroup = step(home + 0.04, hash(group + quarter + 31.0)) * 0.55;
+  float litGroup = step(home + 0.04, hash(group + quarter + 31.0)) * 0.62 * share(grid.x / 3.0, 0.08, 0.92, blur.x / 3.0) * share(grid.y / 2.0, 0.10, 0.90, blur.y / 2.0);
   vec2 block = floor(grid / vec2(9.0, 4.0));
-  float litBlock = mix((1.0 - home) * 0.42, step(home, hash(block + quarter + 57.0)) * 0.42, 1.0 - smoothstep(0.35, 0.9, max(blur.x / 9.0, blur.y / 4.0)));
+  float edges = share(grid.x / 9.0, 0.06, 0.94, blur.x / 9.0) * share(grid.y / 4.0, 0.06, 0.94, blur.y / 4.0);
+  float litBlock = mix((1.0 - home) * 0.36, step(home, hash(block + quarter + 57.0)) * 0.42 * edges, 1.0 - smoothstep(0.35, 0.9, max(blur.x / 9.0, blur.y / 4.0)));
   float coarse = 1.0 - smoothstep(0.35, 0.8, max(blur.x / 3.0, blur.y / 2.0));
   float glow = mix(mix(litBlock, litGroup, coarse), lit * opening * (1.0 - shutter * 0.75 * fine), detail);
   glow *= (1.0 - roof) * crown * isHouse * (1.0 - shopRow * fine);
   vec3 lamp = mix(vec3(1.0, 0.50, 0.14), vec3(1.0, 0.82, 0.52), mix(0.5, hash(mix(group, cell, step(0.5, detail)).yx + seed * 91.0), coarse));
-  totalEmissiveRadiance += lamp * glow * uNight * 2.4;
+  totalEmissiveRadiance += lamp * glow * uNight * 2.0;
   // Shop windows stay lit, in more colours than homes.
   vec3 neon = trade > 0.9 ? vec3(0.5, 0.75, 1.0) : trade > 0.8 ? vec3(0.4, 1.0, 0.7) : vec3(1.0, 0.82, 0.55);
   totalEmissiveRadiance += neon * front * step(0.45, trade) * shopRow * fine * (1.0 - roof) * uNight * 1.5;

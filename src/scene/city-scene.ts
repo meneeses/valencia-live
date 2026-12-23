@@ -32,7 +32,7 @@ import { project } from '../domain/projection.ts';
 import { Signs } from './signs.ts';
 import { Cars, middleOfStretch, nearestStretch, TrafficRibbons } from './streets.ts';
 import { Region } from './region.ts';
-import { Transit } from './transit.ts';
+import { Transit, type Route } from './transit.ts';
 import type { Network } from '../domain/timetable.ts';
 import type { Vehicle } from '../domain/transit.ts';
 import { CITY_CENTRE, CITY_REACH_KM } from '../domain/zones.ts';
@@ -102,6 +102,9 @@ export class CityScene {
   #lightDirection = new Vector3(0, 1, 0);
   #time = 0;
   #transit: Transit | null = null;
+  #route: Route | null = null;
+  /** Vehicles of an open line that nobody reports: where the timetable expects them. */
+  #expected: readonly Vehicle[] = [];
   #outside = false;
   /** Half of what has to stay in view of the vehicle that the camera follows, in metres; or 0. */
   #subjectReach = 0;
@@ -200,12 +203,48 @@ export class CityScene {
     this.#transit = new Transit(network, this.#groundAt);
     this.#scene.add(this.#transit.group);
     this.setHidden(this.#hidden);
+    this.#transit.setRoute(this.#route);
     this.#transit.update(this.#vehicles());
+  }
+
+  /** Draws a line or a journey on the ground until it is taken away with null. */
+  setRoute(route: Route | null): void {
+    this.#route = route;
+    this.#transit?.setRoute(route);
+  }
+
+  setExpected(vehicles: readonly Vehicle[]): void {
+    this.#expected = vehicles;
+    this.#transit?.update(this.#vehicles());
+  }
+
+  /** Looks at all of these points at once, from the side the camera is on. */
+  frame(points: readonly number[], seconds = 1.6): void {
+    if (points.length < 2) return;
+    const { from } = this.rig.view;
+    const [sin, cos] = [Math.sin(MathUtils.degToRad(from)), Math.cos(MathUtils.degToRad(from))];
+    const box = { left: Infinity, right: -Infinity, near: Infinity, far: -Infinity };
+    for (let i = 0; i < points.length; i += 2) {
+      const [x, z] = [points[i]!, points[i + 1]!];
+      const [side, deep] = [x * cos + z * sin, x * sin - z * cos];
+      box.left = Math.min(box.left, side);
+      box.right = Math.max(box.right, side);
+      box.near = Math.min(box.near, deep);
+      box.far = Math.max(box.far, deep);
+    }
+    const [side, deep] = [(box.left + box.right) / 2, (box.near + box.far) / 2];
+    const { camera } = this.rig;
+    const tall = 2 * Math.tan(MathUtils.degToRad(camera.fov / 2));
+    const { right, bottom } = this.#inset;
+    const [freeWide, freeTall] = [1 - Math.abs(right) / this.#size.x, 1 - bottom / this.#size.y];
+    const pitch = 52;
+    const distance = Math.max(((box.right - box.left) / (tall * camera.aspect * freeWide)) * 1.35, ((box.far - box.near) / (tall * freeTall)) * 1.25, 500);
+    void this.fly({ x: side * cos + deep * sin, z: side * sin - deep * cos, distance: Math.min(distance, 40_000), from, pitch }, seconds);
   }
 
   #vehicles(): Vehicle[] {
     const { buses = [], trains = [], longDistance = [], metro = [] } = this.#data;
-    return [...buses, ...trains, ...longDistance, ...metro];
+    return [...buses, ...trains, ...longDistance, ...metro, ...this.#expected];
   }
 
   setSun(sun: SunPosition): void {
@@ -237,7 +276,7 @@ export class CityScene {
     this.#renderer.shadowMap.needsUpdate = true;
   }
 
-  /** Pixels covered by the interface on the right-hand side and at the bottom. */
+  /** Pixels covered by the interface at the bottom, and on the right-hand side: below zero for the left. */
   setInset(right: number, bottom: number): void {
     this.#inset = { right, bottom };
     this.#fit();
@@ -431,6 +470,7 @@ export class CityScene {
     const { camera } = this.rig;
     camera.aspect = clientWidth / clientHeight;
     camera.fov = camera.aspect < 0.8 ? 50 : 38;
+    uniforms.pixel.value = (2 * Math.tan(MathUtils.degToRad(camera.fov / 2))) / clientHeight;
     const { right, bottom } = this.#inset;
     if (right || bottom) camera.setViewOffset(clientWidth, clientHeight, right / 2, bottom / 2, clientWidth, clientHeight);
     else camera.clearViewOffset();

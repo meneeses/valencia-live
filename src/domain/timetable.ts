@@ -15,7 +15,8 @@ export interface Timetable {
 }
 
 export interface Network {
-  lines: Record<string, { name: string; mode: TransitMode; color: string }>;
+  /** `ends` is where its runs finish, most often. */
+  lines: Record<string, { name: string; mode: TransitMode; color: string; ends?: string[] }>;
   tracks: Record<string, Track>;
   /** Station names by the codes that live trains use. */
   stations: Record<string, string>;
@@ -51,7 +52,7 @@ export function fromMadridClock(text: string): number {
  * Service days begin twelve hours before noon, by definition of the format. That is midnight,
  * except on the two nights a year when the clocks change.
  */
-function serviceDay(now: number, daysBack: number): { key: string; start: number } {
+export function serviceDay(now: number, daysBack: number): { key: string; start: number } {
   const { year, month, day } = madridParts(now);
   const key = new Date(Date.UTC(year, month - 1, day - daysBack)).toISOString().slice(0, 10);
   return { key: key.replaceAll('-', ''), start: fromMadridClock(`${key}T12:00:00`) - 12 * 3_600_000 };
@@ -65,15 +66,16 @@ export function isPublished(timetable: Timetable, now: number): boolean {
 
 /**
  * Every run that is under way at some moment between `now` and `now + windowMs`. Yesterday's
- * service is looked at too: a train at 25:10 belongs to the day before.
+ * service is looked at too: a train at 25:10 belongs to the day before. `only` picks one line.
  */
-export function runsAt(timetable: Timetable, network: Network, now: number, windowMs: number): Vehicle[] {
+export function runsAt(timetable: Timetable, network: Network, now: number, windowMs: number, only?: string): Vehicle[] {
   const vehicles: Vehicle[] = [];
   for (const daysBack of [1, 0]) {
     const { key, start: dayStart } = serviceDay(now, daysBack);
     for (const service of timetable.days[key] ?? []) {
       for (const [patternIndex, start, number] of timetable.services[service]!) {
         const pattern = timetable.patterns[patternIndex]!;
+        if (only && network.tracks[pattern.track]?.line !== only) continue;
         const begins = dayStart + start * 1000;
         const ends = begins + pattern.times.at(-1)! * 1000;
         if (begins > now + windowMs || ends < now) continue;

@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import type { Copy } from './i18n.ts';
 
 const SOURCES = [
-  ['City buses', 'EMT València, through the city’s map server', 'https://geoportal.valencia.es'],
+  ['City buses, live', 'EMT València, through the city’s map server', 'https://geoportal.valencia.es'],
+  ['Bus timetable and routes', 'EMT València, open data of the city (CC BY 4.0)', 'https://opendata.vlci.valencia.es'],
   ['Trains and timetable', 'Renfe Data (CC BY 4.0)', 'https://data.renfe.com'],
   ['Metro and tram timetable', 'Metrovalencia (FGV)', 'https://www.metrovalencia.es'],
   ['Weather warnings', '© AEMET', 'https://www.aemet.es/es/eltiempo/prediccion/avisos?k=val'],

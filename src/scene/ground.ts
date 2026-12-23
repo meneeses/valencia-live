@@ -168,6 +168,8 @@ const ROAD_COLOR = /* glsl */ `
     ballast = mix(ballast, vec3(0.66, 0.61, 0.54), sleeper * (1.0 - smoothstep(0.3, 1.1, pixel)));
     float rail = 1.0 - smoothstep(0.045, 0.09 + pixel * 0.05, abs(across - 0.36));
     surface = mix(ballast, vec3(0.80, 0.80, 0.82), rail * (1.0 - smoothstep(0.7, 3.2, pixel)));
+    // Tracks side by side are a grating that shimmers from afar: there they turn into one bed.
+    surface = mix(surface, vec3(0.63, 0.59, 0.54), 0.85 * smoothstep(0.8, 3.5, pixel));
   } else if (kind == RUNWAY || kind == TAXIWAY) {
     surface = kind == RUNWAY ? vec3(0.36, 0.37, 0.39) : vec3(0.50, 0.50, 0.50);
     float dash = kind == RUNWAY ? step(fract(along / 60.0), 0.55) : 1.0;

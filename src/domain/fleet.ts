@@ -18,8 +18,13 @@ interface Known {
   id: string;
   report: BusReport;
   /** Places on the line that fit the report. Two when both sides of a street belong to it. */
-  options: number[];
+  options: Place[];
   speed: number | null;
+}
+
+interface Place {
+  track: string;
+  at: number;
 }
 
 const ON_LINE_METRES = 55;
@@ -36,6 +41,7 @@ const WOBBLE = 45;
  */
 export class BusFleet {
   readonly #network: Network;
+  readonly #tracks = new Map<string, string[]>();
   #known: Known[] = [];
   #serial = 0;
 
@@ -53,10 +59,14 @@ export class BusFleet {
   }
 
   #match(line: string, reports: BusReport[]): Known[] {
-    const track = this.#network.tracks[`bus-${line}.0`];
+    const tracks = this.#tracksOf(line);
     const before = this.#known.filter((known) => known.report.line === line);
-    const pairs: { cost: number; report: BusReport; old: Known; at: number | null; speed: number | null }[] = [];
-    const options = new Map(reports.map((report) => [report, track ? snap(track, report.x, report.z, ON_LINE_METRES).slice(0, 3) : []]));
+    const pairs: { cost: number; report: BusReport; old: Known; place: Place | null; speed: number | null }[] = [];
+    const options = new Map(reports.map((report) => [report, tracks
+          .flatMap((id) => snap(this.#network.tracks[id]!, report.x, report.z, ON_LINE_METRES).map(({ at, off }) => ({ track: id, at, off })))
+          .sort((a, b) => a.off - b.off)
+          .slice(0, 4),
+      ]));
 
     for (const report of reports) {
       for (const old of before) {
@@ -65,17 +75,18 @@ export class BusFleet {
         if (seconds < 0 || straight > TOP_SPEED * seconds + WOBBLE) continue;
         const turned = report.journey === old.report.journey ? 0 : 60;
         const places = options.get(report)!;
-        if (!track || places.length === 0 || old.options.length === 0) {
-          pairs.push({ cost: straight + turned, report, old, at: null, speed: null });
+        if (places.length === 0 || old.options.length === 0) {
+          pairs.push({ cost: straight + turned, report, old, place: null, speed: null });
           continue;
         }
-        for (const { at, off } of places) {
+        for (const { track, at, off } of places) {
           for (const from of old.options) {
-            const moved = ahead(track, from, at);
+            if (from.track !== track) continue;
+            const moved = ahead(this.#network.tracks[track]!, from.at, at);
             if (moved < -WOBBLE || moved > TOP_SPEED * seconds + WOBBLE) continue;
             const expected = (old.speed ?? USUAL_SPEED) * seconds;
             const speed = seconds > 0 ? Math.min(TOP_SPEED, Math.max(0, moved) / seconds) : old.speed;
-            pairs.push({ cost: Math.abs(moved - expected) + off + turned, report, old, at, speed });
+            pairs.push({ cost: Math.abs(moved - expected) + off + turned, report, old, place: { track, at }, speed });
           }
         }
       }
@@ -83,21 +94,37 @@ export class BusFleet {
 
     const matched = new Map<BusReport, Known>();
     const taken = new Set<Known>();
-    for (const { report, old, at, speed } of pairs.sort((a, b) => a.cost - b.cost)) {
+    for (const { report, old, place, speed } of pairs.sort((a, b) => a.cost - b.cost)) {
       if (matched.has(report) || taken.has(old)) continue;
       taken.add(old);
       // Standing still says nothing about the side of the street: both stay possible.
-      const settled = at !== null && (speed ?? 0) > 0.5;
-      const places = options.get(report)!.map((option) => option.at);
-      matched.set(report, { id: old.id, report, options: settled ? [at] : old.options.length === 1 && at !== null ? [at] : places, speed });
+      const settled = place !== null && (speed ?? 0) > 0.5;
+      const places = options.get(report)!.map(({ track, at }) => ({ track, at }));
+      matched.set(report, { id: old.id, report, options: settled || (old.options.length === 1 && place !== null) ? [place!] : places, speed });
     }
-    return reports.map((report) => matched.get(report) ?? { id: `bus-${++this.#serial}`, report, options: options.get(report)!.map(({ at }) => at), speed: null });
+    return reports.map((report) => matched.get(report) ?? { id: `bus-${++this.#serial}`, report, options: options.get(report)!.map(({ track, at }) => ({ track, at })), speed: null });
+  }
+
+  /** The usual round of a line, and any other that shares little with it: the ring roads have one for each way. */
+  #tracksOf(line: string): string[] {
+    let own = this.#tracks.get(line);
+    if (!own) {
+      const { tracks } = this.#network;
+      own = [];
+      for (let i = 0; tracks[`bus-${line}.${i}`]; i++) {
+        const id = `bus-${line}.${i}`;
+        const stops = tracks[id]!.stops.map(([stop]) => stop);
+        const known = new Set(own.flatMap((other) => tracks[other]!.stops.map(([stop]) => stop)));
+        if (i === 0 || (tracks[id]!.loop && stops.filter((stop) => known.has(stop)).length < stops.length * 0.4)) own.push(id);
+      }
+      this.#tracks.set(line, own);
+    }
+    return own;
   }
 
   #vehicle({ id, report, options, speed }: Known): Vehicle {
-    const trackId = `bus-${report.line}.0`;
-    const track = this.#network.tracks[trackId];
-    const at = options[0];
+    const { track: trackId, at } = options[0] ?? {};
+    const track = trackId ? this.#network.tracks[trackId] : undefined;
     const certain = options.length === 1 && speed !== null;
     const stop = track && at !== undefined && certain ? nextStop(track, at) : null;
     const motion: Fix = {
@@ -105,7 +132,7 @@ export class BusFleet {
       lon: report.lon,
       lat: report.lat,
       at: report.at,
-      track: track && at !== undefined ? { id: trackId, distance: at } : null,
+      track: trackId && at !== undefined ? { id: trackId, distance: at } : null,
       speed: certain ? speed : null,
       until: track && stop && at !== undefined ? at + ((stop.at - at + lengthOf(track)) % lengthOf(track)) : null,
     };

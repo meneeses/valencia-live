@@ -5,10 +5,12 @@ import {
   Color,
   CustomBlending,
   DynamicDrawUsage,
+  GreaterDepth,
   Group,
   InstancedBufferAttribute,
   InstancedMesh,
   Mesh,
+  type Material,
   Points,
   ShaderMaterial,
   type IUniform,
@@ -17,7 +19,7 @@ import { project } from '../domain/projection.ts';
 import type { Network } from '../domain/timetable.ts';
 import { ahead, lengthOf, pointOn, type Track } from '../domain/track.ts';
 import { distanceAt, FORGET_MS, type TransitMode, type Vehicle } from '../domain/transit.ts';
-import { groundMaterial, litMaterial } from './materials.ts';
+import { groundMaterial, litMaterial, uniforms } from './materials.ts';
 import { pushRibbon } from './region-model.ts';
 import { lengthOfStock, STOCK, vehicleMaterial } from './trains.ts';
 
@@ -29,6 +31,15 @@ const CATCH_UP: Record<TransitMode, number> = { bus: 32, commuter: 75, longDista
 const TOO_FAR = 1_600;
 
 type GroundAt = (x: number, z: number) => number;
+
+/** A way to draw on the ground: stretches of lines, walks between them, and the stops. */
+export interface Route {
+  id: string;
+  /** The lines it uses. The others step back while it is shown. */
+  lines: readonly string[];
+  stretches: { points: readonly number[]; color: string; walk?: boolean }[];
+  stops: { x: number; z: number; color: string }[];
+}
 
 interface Shown {
   vehicle: Vehicle;
@@ -52,13 +63,17 @@ export class Transit {
   readonly #network: Network;
   readonly #meshes = new Map<TransitMode, { head: InstancedMesh; middle: InstancedMesh | null }>();
   readonly #dots: Dots;
-  readonly #lines: Mesh;
+  readonly #lines: Group;
   readonly #stations: Group;
+  readonly #busStops: Group;
+  #chosen: Route | null = null;
   readonly #shown = new Map<string, Shown>();
   readonly #scale: IUniform<number> = { value: 1 };
-  #route: Mesh | null = null;
+  #route: Group | null = null;
   #routeId: string | null = null;
   #hidden = { bus: false, rail: false };
+  /** How strongly the network is drawn: less while one route is looked at. */
+  readonly #strength: IUniform<number> = { value: 1 };
 
   readonly #groundAt: GroundAt;
 
@@ -82,9 +97,10 @@ export class Transit {
       this.#meshes.set(mode, { head: make(stock.head(), MOST[mode] * heads), middle: stock.middle && make(stock.middle(), MOST[mode] * middles) });
     }
     this.#dots = new Dots(420);
-    this.#lines = createLines(network, this.#scale, groundAt);
-    this.#stations = createStations(network, this.#scale, groundAt);
-    this.group.add(this.#lines, this.#stations, this.#dots.points);
+    this.#lines = createLines(network, this.#scale, groundAt, this.#strength);
+    this.#stations = createStations(network, this.#scale, groundAt, false);
+    this.#busStops = createStations(network, this.#scale, groundAt, true);
+    this.group.add(this.#lines, this.#stations, this.#busStops, this.#dots.points);
   }
 
   update(vehicles: readonly Vehicle[]): void {
@@ -121,22 +137,31 @@ export class Transit {
     return { color: vehicle.mode === 'bus' ? '#c8102e' : this.#colorOf(vehicle.lineId), length: lengthOfStock(STOCK[vehicle.mode]) };
   }
 
-  /** Draws the whole line of a selected vehicle on the ground. */
+  /** Draws a route instead of the line of the selected vehicle; null goes back to that. */
+  setRoute(route: Route | null): void {
+    this.#chosen = route;
+    this.#strength.value = route ? 0.28 : 1;
+  }
+
+  /** Draws the chosen route, or the whole line of a selected vehicle, on the ground. */
   highlight(id: string | null): void {
-    const shown = id ? this.#shown.get(id) : null;
-    const trackId = shown?.trackId ?? null;
-    if (trackId === this.#routeId) return;
-    this.#routeId = trackId;
+    const chosen = this.#chosen;
+    const trackId = (!chosen && id && this.#shown.get(id)?.trackId) || null;
+    const wanted = chosen?.id ?? trackId;
+    if (wanted === this.#routeId) return;
+    this.#routeId = wanted;
     if (this.#route) {
-      this.#route.geometry.dispose();
+      this.#route.traverse((part) => part instanceof Mesh && (part.geometry.dispose(), (part.material as Material).dispose()));
       this.#route.removeFromParent();
       this.#route = null;
     }
     const track = trackId && this.#network.tracks[trackId];
-    if (!track) return;
-    const color = this.#colorOf(track.line);
-    this.#route = ribbons([{ points: track.points, color, offset: 0 }], this.#scale, 'route', 4.6, this.#groundAt);
-    this.#route.renderOrder = -39;
+    const list = chosen
+      ? chosen.stretches.flatMap(({ points, color, walk }) => (walk ? dashes(points) : [points]).map((piece) => ({ points: piece, color, offset: 0 })))
+      : track ? [{ points: track.points, color: this.#colorOf(track.line), offset: 0 }] : [];
+    if (list.length === 0) return;
+    this.#route = ribbons(list, this.#scale, 'route', 4.6, this.#groundAt);
+    if (chosen?.stops.length) this.#route.add(createRouteStops(chosen.stops, this.#scale, this.#groundAt));
     this.group.add(this.#route);
   }
 
@@ -144,6 +169,8 @@ export class Transit {
   tick(seconds: number, now: number, cameraDistance: number): void {
     // Real size from close by. From higher up they grow, or a bus would be half a pixel.
     this.#scale.value = Math.min(9, Math.max(1, cameraDistance / 900));
+    // Over a thousand signs: worth seeing from the street, and dust from above.
+    this.#busStops.visible = !this.#hidden.bus && cameraDistance < 1_300;
     for (const shown of this.#shown.values()) this.#move(shown, seconds, now);
     this.#draw(cameraDistance);
   }
@@ -220,7 +247,7 @@ export class Transit {
         front -= car.length + gap;
         if (mesh.count < mesh.instanceMatrix.count) this.#place(mesh, shown, track, offset, scale, i === cars.length - 1 && cars.length > 1, color, live);
       });
-      this.#dots.add(shown.x, shown.z, color, live, shown.y + 5.5 * scale);
+      if (!this.#chosen || (vehicle.lineId && this.#chosen.lines.includes(vehicle.lineId))) this.#dots.add(shown.x, shown.z, color, live, shown.y + 5.5 * scale);
     }
     this.#dots.finish();
     for (const { head, middle } of this.#meshes.values()) {
@@ -334,7 +361,53 @@ interface Ribbon {
   offset: number;
 }
 
-function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: number, groundAt: GroundAt): Mesh {
+/** A walk is drawn as steps, so that nobody takes it for a line. */
+function dashes(points: readonly number[]): number[][] {
+  const out: number[][] = [];
+  for (let i = 2; i < points.length; i += 2) {
+    const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
+    const length = Math.hypot(bx - ax, bz - az);
+    const count = Math.max(1, Math.round(length / 26));
+    for (let k = 0; k < count; k++) {
+      const [from, to] = [k / count, (k + 0.5) / count];
+      out.push([ax + (bx - ax) * from, az + (bz - az) * from, ax + (bx - ax) * to, az + (bz - az) * to]);
+    }
+  }
+  return out;
+}
+
+/** White beads on a route, seen through whatever stands before them. */
+function createRouteStops(stops: Route['stops'], scale: IUniform<number>, groundAt: GroundAt): InstancedMesh {
+  const mesh = new InstancedMesh(
+    new CircleGeometry(1, 18).rotateX(-Math.PI / 2),
+    groundMaterial('route-stop', '#ffffff', {
+      uniforms: { uScale: scale, uPixel: uniforms.pixel },
+      vertexHead: 'uniform float uScale; uniform float uPixel; varying float vOut; varying vec3 vSign; attribute vec3 plate;',
+      vertex: `
+        vOut = length(position.xz); vSign = plate;
+        float eye = distance(cameraPosition, (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
+        transformed.xz *= max(3.0 * uScale, eye * uPixel * 5.0);
+      `,
+      fragmentHead: 'varying float vOut; varying vec3 vSign;',
+      color: 'diffuseColor.rgb = mix(vec3(0.99, 0.98, 0.95), vSign, smoothstep(0.52, 0.62, vOut));',
+      emissive: 'totalEmissiveRadiance += diffuseColor.rgb * uNight * 0.6;',
+    }),
+    stops.length,
+  );
+  (mesh.material as Material).depthTest = false;
+  mesh.renderOrder = 6;
+  mesh.frustumCulled = false;
+  const plate = new InstancedBufferAttribute(new Float32Array(stops.length * 3), 3);
+  stops.forEach(({ x, z, color }, i) => {
+    mesh.instanceMatrix.array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, groundAt(x, z), z, 1], i * 16);
+    const { r, g, b } = colorOf(color);
+    plate.setXYZ(i, r, g, b);
+  });
+  mesh.geometry.setAttribute('plate', plate);
+  return mesh;
+}
+
+function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: number, groundAt: GroundAt, strength: IUniform<number> = { value: 1 }): Group {
   const positions: number[] = [];
   const across: number[] = [];
   const tint: number[] = [];
@@ -358,31 +431,44 @@ function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: n
     .setAttribute('across', new BufferAttribute(Float32Array.from(across), 3))
     .setAttribute('tint', new BufferAttribute(Float32Array.from(tint), 3))
     .setIndex(indices);
-  const material = groundMaterial(
-    `line-${name}`,
-    '#ffffff',
-    {
-    uniforms: { uScale: scale },
-    vertexHead: 'attribute vec3 across; attribute vec3 tint; varying vec3 vTint; varying float vSide; uniform float uScale;',
-    vertex: `transformed.xz += across.xy * ${width.toFixed(1)} * ${name === 'route' ? 'mix(0.4, 1.0, smoothstep(1.0, 1.6, uScale)) * uScale' : 'max(0.35, uScale)'}; vTint = tint; vSide = across.z;`,
-    fragmentHead: 'varying vec3 vTint; varying float vSide; uniform float uScale;',
-    color: /* glsl */ `
-      float edge = smoothstep(${name === 'route' ? '0.62, 0.72' : '0.86, 0.98'}, abs(vSide));
-      diffuseColor.rgb = mix(vTint * 0.72, vec3(0.94, 0.93, 0.90), edge);
-      // Close by, the rails themselves are there to be seen.
-      diffuseColor.a = ${name === 'route' ? '0.92' : 'mix(0.0, 0.85, smoothstep(1.0, 2.2, uScale))'};
-    `,
-    emissive: 'totalEmissiveRadiance += vTint * (0.10 + 0.55 * uNight);',
-    },
-    // A wide ribbon on a slope has one side in the ground, so it wins by a little more than usual.
-    { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -600 },
-  );
-  // Blended, yet drawn with the opaque ground, so that buildings cover it.
-  material.blending = CustomBlending;
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = -40;
-  return mesh;
+  const isRoute = name.startsWith('route');
+  const paint = (hidden: boolean) => {
+    const material = groundMaterial(
+      `line-${isRoute ? 'route' : 'network'}${hidden ? '-hidden' : ''}`,
+      '#ffffff',
+      {
+        uniforms: { uScale: scale, uPixel: uniforms.pixel, uWide: { value: width }, uStrength: strength },
+        vertexHead: 'attribute vec3 across; attribute vec3 tint; varying vec3 vTint; varying float vSide; uniform float uScale; uniform float uPixel; uniform float uWide;',
+        // Never thinner than a few pixels, however far away: a line that comes and goes looks broken.
+        vertex: `
+          float wide = uWide * ${isRoute ? 'mix(0.4, 1.0, smoothstep(1.0, 1.6, uScale)) * uScale' : 'max(0.35, uScale)'};
+          wide = max(wide, distance(cameraPosition, transformed) * uPixel * ${isRoute ? '8.0' : '3.2'});
+          transformed.xz += across.xy * wide; vTint = tint; vSide = across.z;
+        `,
+        fragmentHead: 'varying vec3 vTint; varying float vSide; uniform float uScale; uniform float uStrength;',
+        color: /* glsl */ `
+          float soft = clamp(fwidth(vSide), 0.02, 0.5);
+          float edge = smoothstep(${isRoute ? '0.66' : '0.84'} - soft, ${isRoute ? '0.66' : '0.84'} + soft, abs(vSide)) * (1.0 - smoothstep(0.35, 0.7, soft))${hidden ? ' * 0.0' : ''};
+          diffuseColor.rgb = mix(vTint * ${hidden ? '0.85' : '0.72'}, vec3(0.94, 0.93, 0.90), edge);
+          // Close by, the rails themselves are there to be seen.
+          diffuseColor.a = ${isRoute ? '0.92' : 'mix(0.0, 0.85, smoothstep(1.0, 2.2, uScale)) * uStrength'}${hidden ? ` * ${isRoute ? '0.6' : '0.5'}` : ''} * (1.0 - smoothstep(1.0 - soft, 1.0, abs(vSide)) * 0.8);
+        `,
+        emissive: 'totalEmissiveRadiance += vTint * (0.10 + 0.55 * uNight);',
+      },
+      // A wide ribbon on a slope has one side in the ground, so it wins by a little more than usual.
+      { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: hidden ? 0 : -8 },
+    );
+    // Blended, yet drawn with the opaque ground, so that buildings cover it.
+    material.blending = CustomBlending;
+    if (hidden) material.depthFunc = GreaterDepth;
+    const mesh = new Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = isRoute ? -39 : -40;
+    return mesh;
+  };
+  // What stands before a line lets it through, faintly. Otherwise a metro line, which runs under the
+  // blocks, would show up and vanish at every street corner while the map turns.
+  return new Group().add(paint(true), paint(false));
 }
 
 /** Points close enough together to follow the relief where there is any. */
@@ -397,7 +483,7 @@ function withHills(points: readonly number[], groundAt: GroundAt): number[] {
 }
 
 /** The longest run of every railway line, in its official colour. */
-function createLines(network: Network, scale: IUniform<number>, groundAt: GroundAt): Mesh {
+function createLines(network: Network, scale: IUniform<number>, groundAt: GroundAt, strength: IUniform<number>): Group {
   const longest = new Map<string, Track>();
   for (const track of Object.values(network.tracks)) {
     if (network.lines[track.line]?.mode === 'bus') continue;
@@ -413,24 +499,24 @@ function createLines(network: Network, scale: IUniform<number>, groundAt: Ground
     taken.set(cell, place + 1);
     return { points: track.points, color: network.lines[id]!.color, offset: (place % 2 ? 1 : -1) * Math.ceil(place / 2) * 0.9 };
   });
-  return ribbons(list, scale, 'network', 5, groundAt);
+  return ribbons(list, scale, 'network', 5, groundAt, strength);
 }
 
-/** A disc on the ground and a post with a plate at every railway, metro and tram stop. */
-function createStations(network: Network, scale: IUniform<number>, groundAt: GroundAt): Group {
+/** A disc on the ground and a post with a plate at every stop: of the buses, or of everything on rails. */
+function createStations(network: Network, scale: IUniform<number>, groundAt: GroundAt, bus: boolean): Group {
   const stations = new Map<string, { x: number; z: number; rail: boolean }>();
   for (const track of Object.values(network.tracks)) {
     const mode = network.lines[track.line]?.mode;
-    if (mode === 'bus') continue;
+    if ((mode === 'bus') !== bus) continue;
     for (const [id, , at] of track.stops) if (!stations.has(id)) stations.set(id, { ...pointOn(track, at), rail: mode === 'commuter' || mode === 'longDistance' });
   }
   const list = [...stations.values()];
   const disc = new InstancedMesh(
     new CircleGeometry(1, 20).rotateX(-Math.PI / 2),
-    groundMaterial('station', '#ffffff', {
+    groundMaterial(bus ? 'bus-stop' : 'station', '#ffffff', {
       uniforms: { uScale: scale },
       vertexHead: 'uniform float uScale; varying float vOut; varying vec3 vSign; attribute vec3 plate;',
-      vertex: 'vOut = length(position.xz); vSign = plate; transformed.xz *= 6.5 * pow(uScale, 0.9);',
+      vertex: `vOut = length(position.xz); vSign = plate; transformed.xz *= ${bus ? '2.4' : '6.5'} * pow(uScale, 0.9);`,
       fragmentHead: 'varying float vOut; varying vec3 vSign;',
       color: 'diffuseColor.rgb = mix(vec3(0.96, 0.95, 0.92), vSign, smoothstep(0.60, 0.68, vOut));',
       emissive: 'totalEmissiveRadiance += diffuseColor.rgb * uNight * 0.5;',

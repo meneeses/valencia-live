@@ -2,7 +2,7 @@ import { project } from './projection.ts';
 import type { Destination } from './places.ts';
 import type { Station } from './timetable.ts';
 
-export type Group = 'landmark' | 'town' | 'zone' | 'station' | 'street' | 'poi' | 'bikes' | 'parking' | 'air' | 'traffic' | 'vehicle';
+export type Group = 'landmark' | 'town' | 'zone' | 'station' | 'street' | 'poi' | 'bikes' | 'parking' | 'air' | 'traffic' | 'vehicle' | 'line' | 'busstop';
 
 /** One thing that the search box can find. */
 export interface Entry {
@@ -20,6 +20,8 @@ export interface Entry {
   /** What to open, for things with live data. */
   ref?: { layer: 'buses' | 'rail' | 'bikes' | 'traffic' | 'air' | 'parking'; id: string };
   detail?: string;
+  /** The line to open, for lines. */
+  line?: string;
   keys: readonly string[];
 }
 
@@ -114,7 +116,7 @@ export function fixedEntries(landmarks: readonly Destination[], towns: readonly 
   ];
 }
 
-const WEIGHT: Record<Group, number> = { landmark: 0.95, town: 0.8, zone: 0.78, station: 0.75, vehicle: 0.6, street: 0.45, parking: 0.3, bikes: 0.25, air: 0.2, poi: 0.2, traffic: 0 };
+const WEIGHT: Record<Group, number> = { landmark: 0.95, town: 0.8, zone: 0.78, station: 0.75, line: 0.9, vehicle: 0.6, street: 0.45, parking: 0.3, bikes: 0.25, busstop: 0.22, air: 0.2, poi: 0.2, traffic: 0 };
 /** Two entries with one name this close are the same place for whoever is looking for it. */
 const SAME_PLACE_METRES = 700;
 

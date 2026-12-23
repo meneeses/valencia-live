@@ -5,6 +5,8 @@ export interface Shared {
   view: { x: number; z: number; distance: number; from: number; pitch: number };
   pin?: { x: number; z: number };
   open?: { layer: SharedLayer; id: string };
+  /** A bus, metro or train line. */
+  line?: string;
 }
 
 /** Vehicles are not here: by the time a link is opened they are somewhere else. */
@@ -16,9 +18,9 @@ const degrees = ({ x, z }: { x: number; z: number }) => {
   return `${lat.toFixed(5)},${lon.toFixed(5)}`;
 };
 
-export function toHash({ view, pin, open }: Shared): string {
+export function toHash({ view, pin, open, line }: Shared): string {
   const from = ((Math.round(view.from) % 360) + 360) % 360;
-  return `#@${degrees(view)},${Math.round(view.distance)}m,${from},${Math.round(view.pitch)}${pin ? `&pin=${degrees(pin)}` : ''}${open ? `&open=${open.layer}:${encodeURIComponent(open.id)}` : ''}`;
+  return `#@${degrees(view)},${Math.round(view.distance)}m,${from},${Math.round(view.pitch)}${pin ? `&pin=${degrees(pin)}` : ''}${open ? `&open=${open.layer}:${encodeURIComponent(open.id)}` : ''}${line ? `&line=${line}` : ''}`;
 }
 
 /** Anyone can write a link, so everything in it is checked; what makes no sense is left out. */
@@ -32,6 +34,8 @@ export function fromHash(hash: string): Shared | null {
   const [, pinLat, pinLon] = /&pin=(-?[\d.]+),(-?[\d.]+)/.exec(hash) ?? [];
   const pin = pinLat && pinLon ? metres(pinLat, pinLon) : null;
   if (pin) shared.pin = pin;
+  const [, line] = /&line=([a-z]+-\w{1,4})(?:&|$)/i.exec(hash) ?? [];
+  if (line) shared.line = line;
   const [, layer, id] = /&open=([a-z]+):([^&]+)/.exec(hash) ?? [];
   const known = LAYERS.find((name) => name === layer);
   if (known && id) {

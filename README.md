@@ -11,6 +11,8 @@ A 3D model of Valencia and its metropolitan area, in the browser, showing what i
 | ![Night](docs/night.png) | ![A live commuter train](docs/train.png) |
 | **A place, and what is around it** | **With three plugs pulled** |
 | ![Search](docs/search.png) | ![Trains fall back to the timetable](docs/unplugged.png) |
+| **A line: its route, its times, what is on it now** | **How to get there** |
+| ![Line 95](docs/line.png) | ![A trip](docs/trip.png) |
 | **The whole region** | **Catarroja, Massanassa and the dry bed between them** |
 | ![Region](docs/region.png) | ![Catarroja](docs/catarroja.png) |
 
@@ -38,19 +40,22 @@ npm run build        # static files in dist/, plus the function in api/
 | | Source | Shown as |
 | --- | --- | --- |
 | City buses | EMT, every bus that reports its position | Live. Usually some 25 buses, a small part of the fleet: the page says how many report |
+| City buses that do not report | EMT's official timetable | Only on the line that is open, labelled as timetable |
 | Cercanías | Renfe's live map, else its open GTFS-Realtime feed, else the timetable | Live with delay, live without delay, or timetable |
 | Long distance | Renfe's live map | Live |
 | Metro and tram | Metrovalencia's official timetable | Timetable, always: plain in the colour of the line, never called live |
 
-A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 25 seconds at most and never past the next stop, then it waits. After four minutes of silence it goes away. The published timetables end (metro: 30 June 2027, trains: 21 January 2027 in the files bundled here); after that day the source fails with that reason instead of inventing trains. `npm run transit:fetch && npm run transit:build` renews them.
+A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 25 seconds at most and never past the next stop, then it waits. After four minutes of silence it goes away. The published timetables end (metro: 30 June 2027, trains and buses: 21 January 2027 in the files bundled here); after that day the source fails with that reason instead of inventing trains. `npm run transit:fetch && npm run transit:build` renews them.
 
 ## Finding your way
 
 - **Search** (or press `/`) knows 15,600 streets, 12,300 shops, schools, museums and other places by name or by kind, every station and stop, the lines and each vehicle on them, in Valencian, Spanish or English, with or without accents.
 - **A place** shows the next departures if it is a station, and what is around it: bikes, parking, air, traffic, stops, with the distance.
+- **Lines** lists every bus, metro, tram and commuter line. Filter it by number, or by a stop or street to see which lines go there. A line shows its route on the map, each stop with its next times and the whole day, and the vehicles on it now, each with a button to follow it. Star the ones you use.
+- **Get there** plans a trip between two places by bus, metro, tram, train and foot, now or at a time you choose, with up to three rides.
 - **Tap** any spot on the map for the same, or use "near me".
 - **Follow** a bus or a train from above, or ride along just behind it.
-- **Share** copies a link that opens on the same view and the same place.
+- **Share** copies a link that opens on the same view and the same place or line.
 - **Play** runs the light of a whole day.
 
 ## How it works
@@ -105,6 +110,8 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 
 **The search never leaves the browser.** The index of streets and places is one file, made from the same map tiles (`npm run places:build`), and downloaded, some 350 KB, when the search box is first touched. What you type, and where you are if you press "near me", is sent to nobody. A shared link holds the view and the place that you picked. It never marks where you are, but if the map is showing that area, so does the link.
 
+**The trip planner runs in the browser.** It searches the published timetables in rounds, one ride more each time, and takes milliseconds, so no server learns where you go. It does not know about delays, traffic or closed stops, and walking is a straight line plus a margin.
+
 **Nothing may flicker.** Windows, tiles and stripes are smaller than a pixel from far away. The shader computes how much of each pixel they cover instead of taking a sample, the shadow map only moves by whole texels, and new blocks fade in over the simple ones before those go. Measured over the same slow camera moves, 57 to 78 percent less of the picture jumps than before.
 
 **Detail goes where the camera is.** Trees have three levels and cars two, by distance. Buildings are fully solid except while they fade in or stand before a followed vehicle, because a surface that may have holes keeps the graphics card from skipping what lies behind it. Values that are the same all over a triangle are taken from its first corner (`WEBGL_provoking_vertex`): with the default, Direct3D needs an extra stage, which cost up to a quarter of a frame.
@@ -115,7 +122,7 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 
 ## Tests
 
-Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), an ended timetable, the search (accents, typos, kinds, lines), what is around a place, shared links, tracks, the proxy, the relief under the streets, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
+Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), an ended timetable, the lines and their directions, trips with changes, the search (accents, typos, kinds, lines), what is around a place, shared links, tracks, the proxy, the relief under the streets, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
 
 ## Limits
 
@@ -139,7 +146,8 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 | Traffic, vehicle counts, parking, air, weather, trees | [Ajuntament de València](https://opendata.vlci.valencia.es) | CC BY 4.0 |
 | Valenbisi | JCDecaux, GBFS feed | Licence Ouverte |
 | Valenbisi, stand-in | [CityBikes](https://citybik.es) | No terms stated |
-| City buses | EMT València, on the [city's map server](https://geoportal.valencia.es) | No terms found, see limits |
+| Bus timetable and routes | EMT València, [GTFS](https://opendata.vlci.valencia.es) in the city's open data portal | CC BY 4.0 |
+| City buses, live | EMT València, on the [city's map server](https://geoportal.valencia.es) | No terms found, see limits |
 | Trains, timetable and live feed | [Renfe Data](https://data.renfe.com) | CC BY 4.0 |
 | Metro and tram timetable | [Metrovalencia (FGV)](https://www.metrovalencia.es), GTFS | No terms found, see limits |
 | Weather warnings | © [AEMET](https://www.aemet.es/es/nota_legal) | Reuse with attribution |
