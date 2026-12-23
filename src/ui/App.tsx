@@ -171,12 +171,12 @@ function Headline({ copy, state }: { copy: Copy; state: CityState }) {
     [copy, bikes.reading, traffic.reading, air.reading],
   );
   const warning = warningFor(copy, state);
-  const live = FEED_IDS.some((id) => state[id].reading?.origin === 'live') || warning === null;
+  const badge = FEED_IDS.some((id) => state[id].reading?.origin === 'live') ? 'tagline' : warning ? 'notLive' : 'joining';
   const tried = FEED_IDS.every((id) => !state[id].refreshing);
   return (
     <header className="tile headline">
       <h1>
-        València <em data-live={live}>{live ? copy.tagline : copy.notLive}</em>
+        València <em data-badge={badge}>{copy[badge]}</em>
       </h1>
       <div role="status">
         {warning && <p className="warning">{warning}</p>}
@@ -197,8 +197,11 @@ function warningFor(copy: Copy, state: CityState): string | null {
   const held = shown.filter((id) => state[id].reading!.origin === 'held' && state[id].sources.some((source) => source.lastFailure));
   if (held.length === 0) return null;
   const oldest = Math.min(...held.map((id) => state[id].reading!.fetchedAt));
-  return copy.heldSince(held.map((id) => copy.feeds[id]), clock(oldest, false));
+  return copy.heldSince(held.map((id) => copy.feeds[id]), sinceWhen(oldest, document.documentElement.lang));
 }
+
+/** A bare hour is only honest while it is recent. */
+const sinceWhen = (timeMs: number, lang: string) => (Date.now() - timeMs < 12 * 3_600_000 ? clock(timeMs, false) : longDate(timeMs, lang));
 
 const longDate = (timeMs: number, lang: string) =>
   new Date(timeMs).toLocaleString(lang === 'es' ? 'es-ES' : 'en-GB', { timeZone: 'Europe/Madrid', dateStyle: 'long', timeStyle: 'short' });

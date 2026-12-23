@@ -16,6 +16,7 @@ const sentence = (parts: (string | null)[], and: string): string => {
 const en = {
   tagline: 'live',
   notLive: 'not live',
+  joining: 'connecting',
   summary: (s: Summary) =>
     sentence(
       [
@@ -128,6 +129,7 @@ export type Copy = typeof en;
 const es: Copy = {
   tagline: 'en directo',
   notLive: 'sin directo',
+  joining: 'conectando',
   summary: (s) =>
     sentence(
       [
