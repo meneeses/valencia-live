@@ -32,6 +32,9 @@ const SHADE_METRES = 11_000;
 /** After a failed download, how long until it is worth another try. */
 const RETRY_MS = 15_000;
 
+/** From higher up than this, details smaller than a pixel are left out. */
+const SIMPLER_ABOVE = 1_500;
+
 /** The ground, the buildings and the trees of the region, in as much detail as the view needs. */
 export class Region {
   readonly group = new Group();
@@ -77,7 +80,9 @@ export class Region {
   /** Call on every frame. Says whether anything that casts a shadow has changed. */
   tick(seconds: number, eye: Eye, renderer: WebGLRenderer): boolean {
     this.#request(eye);
-    simplifyBuildings(eye.distance > 1_800);
+    const far = eye.distance > SIMPLER_ABOVE;
+    simplifyBuildings(far);
+    this.trees.simplify(far);
     let moved = false;
     for (const chunk of this.#chunks.values()) {
       if (chunk.risen >= 1) continue;

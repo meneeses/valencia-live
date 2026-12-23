@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, type MeshLambertMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { litMaterial } from './materials.ts';
+import { BEFORE_THE_GROUND, litMaterial } from './materials.ts';
 
 const BROADLEAF = 0;
 const PALM = 1;
@@ -18,6 +18,8 @@ export class Trees {
   readonly #meshes: InstancedMesh[];
   readonly #chunks = new Map<string, Float32Array>();
   readonly #keepOneIn: number;
+  #near: BufferGeometry | null = null;
+  #far: BufferGeometry | null = null;
 
   constructor(lite: boolean) {
     this.#keepOneIn = lite ? 2 : 1;
@@ -25,6 +27,7 @@ export class Trees {
       const mesh = new InstancedMesh(shapes[kind]!(), treeMaterial(kind), kind === BROADLEAF ? MOST : MOST / 4);
       mesh.count = 0;
       mesh.castShadow = mesh.receiveShadow = true;
+      mesh.renderOrder = BEFORE_THE_GROUND;
       mesh.frustumCulled = false;
       this.group.add(mesh);
       return mesh;
@@ -39,6 +42,14 @@ export class Trees {
 
   remove(key: string): void {
     if (this.#chunks.delete(key)) this.#plant();
+  }
+
+  /** From high up a tree is a few pixels, and one clump of leaves will do. */
+  simplify(far: boolean): void {
+    const broadleaf = this.#meshes[BROADLEAF]!;
+    this.#far ??= clump();
+    this.#near ??= broadleaf.geometry;
+    broadleaf.geometry = far ? this.#far : this.#near;
   }
 
   #plant(): void {
@@ -103,6 +114,8 @@ const bare = (geometry: BufferGeometry): BufferGeometry => {
   for (const name of Object.keys(plain.attributes)) if (name !== 'position') plain.deleteAttribute(name);
   return plain;
 };
+
+const clump = (): BufferGeometry => bare(new IcosahedronGeometry(1, 0).scale(0.82, 0.34, 0.82).translate(0, 0.6, 0));
 
 /** Unit shapes: one metre tall and one metre in radius, scaled per tree. */
 const shapes: Record<number, () => BufferGeometry> = {

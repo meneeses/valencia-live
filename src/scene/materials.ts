@@ -119,6 +119,9 @@ export function shadowMaterial(patch: Pick<Patch, 'vertexHead' | 'vertex'>): Mes
   return material;
 }
 
+/** What stands on the ground is drawn first, so that the ground hidden behind it costs nothing. */
+export const BEFORE_THE_GROUND = -300;
+
 const GIVE_WAY = /* glsl */ `
   if (uSubject.w > 0.0) {
     vec3 sight = cameraPosition - uSubject.xyz;
@@ -165,7 +168,6 @@ export const skyMaterial = (): ShaderMaterial =>
   new ShaderMaterial({
     side: BackSide,
     depthWrite: false,
-    depthTest: false,
     uniforms: {
       uNight: uniforms.night,
       uSun: uniforms.sun,

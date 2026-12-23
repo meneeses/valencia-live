@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Int16BufferAttribute, Mesh, type MeshLambertMaterial } from 'three';
 import { GABLED, HIPPED, MELTED, SHED } from './format.ts';
-import { litMaterial } from './materials.ts';
+import { BEFORE_THE_GROUND, litMaterial } from './materials.ts';
 import { METRES_PER_UNIT, type Buildings } from './region-model.ts';
 
 let shared: MeshLambertMaterial | null = null;
@@ -16,6 +16,7 @@ export function createBuildings(model: Buildings, x: number, z: number): Mesh {
   mesh.position.set(x, 0, z);
   mesh.scale.setScalar(METRES_PER_UNIT);
   mesh.castShadow = mesh.receiveShadow = true;
+  mesh.renderOrder = BEFORE_THE_GROUND;
   return mesh;
 }
 
