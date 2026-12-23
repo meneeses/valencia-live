@@ -1,4 +1,4 @@
-import type { Track } from './track.ts';
+import { pointOn, type Track } from './track.ts';
 import type { Run, TransitMode, Vehicle } from './transit.ts';
 
 /** The packed timetable written by scripts/transit-build.mjs. */
@@ -107,4 +107,23 @@ export function nextOnRun({ keys, trackId }: Run, network: Network, now: number)
   const next = keys.find(([time]) => time > now);
   const stop = next && network.tracks[trackId]?.stops.find(([, , distance]) => distance === next[1]);
   return next && stop ? { name: stop[1], at: next[0] } : null;
+}
+
+const SAME_STATION_METRES = 1_500;
+
+/** Every railway, metro and tram stop once, with its place on the map. Bus stops are too many to be useful. */
+export function stationsOf({ tracks, lines }: Network): { name: string; x: number; z: number }[] {
+  const stations = new Map<string, { name: string; x: number; z: number }>();
+  for (const track of Object.values(tracks)) {
+    const mode = lines[track.line]?.mode;
+    if (!mode || mode === 'bus') continue;
+    for (const [, stop, at] of track.stops) {
+      const { x, z } = pointOn(track, at);
+      const other = stations.get(stop);
+      // A street and a town can share a name: "Sagunt" is a tram stop in the city as well.
+      const name = other && Math.hypot(other.x - x, other.z - z) > SAME_STATION_METRES ? `${stop} (${mode === 'metro' || mode === 'tram' ? 'Metrovalencia' : 'Renfe'})` : stop;
+      if (!stations.has(name)) stations.set(name, { name, x, z });
+    }
+  }
+  return [...stations.values()];
 }

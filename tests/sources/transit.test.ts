@@ -103,7 +103,7 @@ describe('metro-timetable', () => {
 
   it('fails with a reason once the published period is over', async () => {
     vi.setSystemTime('2027-09-01T10:00:00Z');
-    await expect(load(metroFromTimetable('/', loadNetwork), fixture)).rejects.toMatchObject({ kind: 'outdated' });
+    await expect(load(metroFromTimetable('/', loadNetwork), fixture)).rejects.toMatchObject({ kind: 'expired' });
   });
 });
 

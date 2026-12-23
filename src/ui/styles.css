@@ -38,6 +38,11 @@ a { color: inherit; text-underline-offset: 2px; }
 }
 .town { font-size: 15px; background: var(--cobalt); color: var(--glaze); border-color: var(--glaze); box-shadow: 0 0 0 2.5px var(--cobalt), 0 3px 8px 1px rgb(10 20 50 / 0.3); }
 .sign.shown { opacity: 0.96; }
+/* Hangs over the selected vehicle; the stem says which one. */
+.plate.riding { position: absolute; left: 0; top: -9px; background: var(--glaze); color: var(--cobalt); font-family: var(--sign); box-shadow: 0 0 0 2px var(--glaze), 0 3px 8px 1px rgb(10 20 50 / 0.35); }
+.plate.riding[data-live='false'] { border-style: dashed; }
+.plate.riding::after { content: ''; position: absolute; left: 50%; top: calc(100% + 4px); width: 3px; height: 11px; margin-left: -1.5px; background: var(--glaze); }
+.card-box { display: contents; }
 .loading { position: fixed; inset: auto 0 45%; text-align: center; font: 400 20px var(--sign); color: var(--cobalt); padding: 0 24px; }
 
 /* ---- a glazed plaque: every surface of the interface ---- */
@@ -202,6 +207,9 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
   box-shadow: 0 0 0 2.5px var(--glaze), 0 4px 12px rgb(12 24 60 / 0.25);
 }
 .finder input::placeholder { color: var(--ink-soft); opacity: 1; }
+.finder { position: relative; }
+.finder [role='status'] { position: absolute; z-index: 1; top: calc(100% + 6px); right: 0; width: max-content; max-width: min(300px, calc(100vw - 24px)); background: var(--cobalt); color: #fff; padding: 7px 11px; border-radius: 3px; font-size: 15px; line-height: 1.25; }
+.finder [role='status']:empty { display: none; }
 .credits { position: absolute; right: 8px; bottom: 5px; font-size: 12px; color: var(--ink); background: rgb(253 253 251 / 0.82); padding: 1px 7px; border-radius: 2px; }
 
 /* ---- about ---- */
@@ -248,6 +256,7 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
   .light { flex: 1 1 58%; padding: 4px 12px; }
   .finder { flex: 1 1 28%; align-self: stretch; display: grid; }
   .finder input { width: 100%; min-width: 0; }
+  .finder [role='status'] { right: auto; left: 0; }
   .overlay[data-card='true'] .tools { display: none; }
   .credits { left: 6px; right: 6px; bottom: 3px; font-size: 10.5px; line-height: 1.2; text-align: center; padding: 1px 3px; }
   .track input { height: 16px; border-radius: 8px; }

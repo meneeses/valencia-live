@@ -23,7 +23,7 @@ const fromTimetable = (id: string, url: string, loadNetwork: () => Promise<Netwo
     // Asked for every time, so that its plug works like the others. The browser's cache pays.
     const [timetable, network] = await Promise.all([http(url, File), loadNetwork()]);
     const now = Date.now();
-    if (!isPublished(timetable, now)) throw new SourceError('outdated', `The timetable covers ${timetable.from} to ${timetable.to}`);
+    if (!isPublished(timetable, now)) throw new SourceError('expired', `The timetable covers ${timetable.from} to ${timetable.to}`);
     return { observedAt: null, data: runsAt(timetable, network, now, LOOK_AHEAD_MS) };
   },
 });

@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { city } from '../app.ts';
+import { city, loadNetwork } from '../app.ts';
+import { stationsOf } from '../domain/timetable.ts';
 import { todayAt } from '../domain/clock.ts';
 import { FEED_IDS } from '../domain/model.ts';
 import { summarise } from '../domain/summary.ts';
-import { TOWNS, ZONES } from '../domain/zones.ts';
+import { DESTINATIONS, findPlace, type Destination } from '../domain/places.ts';
 import type { CityScene, LayerId, Selection } from '../scene/city-scene.ts';
 import { project } from '../domain/projection.ts';
 import type { CityState } from '../sources/catalog.ts';
@@ -11,7 +12,7 @@ import { About } from './About.tsx';
 import { useCity, useMedia, useNow } from './hooks.ts';
 import { COPY, type Copy, type Lang } from './i18n.ts';
 import { LightSlider } from './LightSlider.tsx';
-import { clock, Lamp, SourcesPanel } from './SourcesPanel.tsx';
+import { clock, hasExpired, Lamp, SourcesPanel } from './SourcesPanel.tsx';
 import { Stage } from './Stage.tsx';
 import { homeView, playTour } from './tour.ts';
 
@@ -42,6 +43,7 @@ export function App() {
   const [failed, setFailed] = useState(false);
   const [outside, setOutside] = useState(false);
   const [following, setFollowing] = useState(false);
+  const [focusCard, setFocusCard] = useState(false);
   const [ready, setReady] = useState(false);
   const scene = useRef<CityScene | null>(null);
   const panelOpen = panelChoice ?? wide;
@@ -67,8 +69,9 @@ export function App() {
     void scene.current?.fly(homeView(isPortrait()), 1.4);
   };
 
-  const pick = useCallback((next: Selection | null) => {
+  const pick = useCallback((next: Selection | null, byKeyboard = false) => {
     setSelection(next);
+    setFocusCard(byKeyboard);
     setFollowing(false);
     if (next && !matchMedia('(min-width: 760px)').matches) setPanelChoice(false);
   }, []);
@@ -79,30 +82,16 @@ export function App() {
     else scene.current?.follow(id, () => setFollowing(false));
   };
 
-  const goTo = (name: string): boolean => {
-    const town = TOWNS.find((t) => t.name === name);
-    if (town) {
-      const [x, z] = project(town.lon, town.lat);
-      void scene.current?.fly({ x, z, distance: town.rank === 1 ? 2400 : 1700, from: scene.current.rig.view.from, pitch: 30 }, 2.4);
-      setSelection(null);
-      return true;
+  const goTo = (target: Target): void => {
+    const at = scene.current;
+    if ('layer' in target) {
+      pick(target);
+      at?.focus(target);
+      return;
     }
-    const zone = ZONES.find((z) => z.name === name);
-    if (zone) {
-      const [x, z] = project(zone.lon, zone.lat);
-      void scene.current?.fly({ x, z, distance: 1500, from: scene.current.rig.view.from, pitch: 36 }, 1.8);
-      setSelection(null);
-      return true;
-    }
-    for (const layer of ['bikes', 'parking', 'air', 'traffic'] as const) {
-      const match = state[layer].reading?.data.find((place) => place.name === name);
-      if (!match) continue;
-      const next = { layer, id: match.id };
-      setSelection(next);
-      scene.current?.focus(next);
-      return true;
-    }
-    return false;
+    pick(null);
+    const [x, z] = 'x' in target ? [target.x, target.z] : project(target.lon, target.lat);
+    void at?.fly({ x, z, distance: target.distance, from: target.from ?? at.rig.view.from, pitch: target.distance < 1_100 ? 26 : 32 }, 2.2);
   };
 
   const lightAt = chosenLight === null ? now : todayAt(chosenLight, now);
@@ -144,7 +133,7 @@ export function App() {
 
         {panelOpen && <SourcesPanel copy={copy} state={state} onClose={() => setPanelChoice(false)} />}
         <Suspense>
-          {selection && <DetailCard copy={copy} state={state} selection={selection} following={following} onFollow={follow} onClose={() => pick(null)} />}
+          {selection && <DetailCard copy={copy} state={state} selection={selection} following={following} onFollow={follow} takeFocus={focusCard} onClose={() => (pick(null), document.querySelector('canvas')?.focus({ preventScroll: true }))} />}
         </Suspense>
 
         {tourStep !== null && (
@@ -221,6 +210,9 @@ function Warnings({ copy, state }: { copy: Copy; state: CityState }) {
 
 /** Says out loud when the summary rests on something other than live data. */
 function warningFor(copy: Copy, state: CityState): string | null {
+  const ended = (['trains', 'metro'] as const).filter((id) => state[id].reading?.origin !== 'live' && state[id].sources.some(hasExpired));
+  if (ended.length > 0) return copy.timetableEnded(ended.map((id) => copy.feeds[id]));
+
   const shown = (['bikes', 'traffic', 'air'] as const).filter((id) => state[id].reading);
   const snapshot = shown.find((id) => state[id].reading!.origin === 'snapshot');
   if (snapshot) return copy.snapshotOf(longDate(state[snapshot].reading!.fetchedAt, document.documentElement.lang));
@@ -269,24 +261,40 @@ function Layers({ copy, hidden, buses, onChange }: { copy: Copy; hidden: Readonl
 }
 
 /** Everything that can be clicked on the map can also be reached from here with a keyboard. */
-function Finder({ copy, state, onGo }: { copy: Copy; state: CityState; onGo: (name: string) => boolean }) {
+/** What the search box can find: a place on the map, a station, or something with a card. */
+type Target = Destination | { name: string; x: number; z: number; distance: number; from?: number } | (Selection & { name: string });
+
+function Finder({ copy, state, onGo }: { copy: Copy; state: CityState; onGo: (target: Target) => void }) {
   const [text, setText] = useState('');
+  const [missing, setMissing] = useState('');
+  const [stations, setStations] = useState<Target[]>([]);
+  useEffect(() => {
+    loadNetwork().then(
+      (network) => setStations(stationsOf(network).map((station) => ({ ...station, distance: 700 }))),
+      // Without it the box still finds everything else.
+      () => {},
+    );
+  }, []);
   const { bikes, parking, air, traffic } = state;
-  const names = useMemo(() => {
-    const places = [bikes, parking, air, traffic].flatMap((feed) => feed.reading?.data.map((place) => place.name) ?? []);
-    return [...new Set([...TOWNS.map((town) => town.name), ...ZONES.map((zone) => zone.name), ...places])];
-  }, [bikes.reading, parking.reading, air.reading, traffic.reading]);
-  const go = (name: string) => {
-    if (onGo(name)) setText('');
+  const targets = useMemo(() => {
+    const byLayer = { bikes, parking, air, traffic };
+    const places = (Object.keys(byLayer) as (keyof typeof byLayer)[]).flatMap((layer) => byLayer[layer].reading?.data.map(({ id, name }): Target => ({ layer, id, name })) ?? []);
+    // The first of two with the same name wins, as it does when searching.
+    return [...new Map([...DESTINATIONS, ...stations, ...places].toReversed().map((target) => [target.name, target])).values()].toReversed();
+  }, [stations, bikes.reading, parking.reading, air.reading, traffic.reading]);
+  const go = (target: Target) => {
+    setText('');
+    setMissing('');
+    onGo(target);
   };
   return (
     <form
       className="finder"
       onSubmit={(event) => {
         event.preventDefault();
-        const wanted = text.trim().toLocaleLowerCase('es');
-        const match = names.find((name) => name.toLocaleLowerCase('es').includes(wanted));
-        if (wanted && match) go(match);
+        const match = findPlace(targets, text);
+        if (match) go(match);
+        else setMissing(text.trim());
       }}
     >
       <input
@@ -295,16 +303,20 @@ function Finder({ copy, state, onGo }: { copy: Copy; state: CityState; onGo: (na
         placeholder={copy.goToShort}
         aria-label={copy.goTo}
         onChange={(event) => {
-          setText(event.target.value);
+          const { value } = event.target;
+          setText(value);
+          setMissing('');
           // Picking from the list fires a change with a complete name.
-          if (names.includes(event.target.value) && !(event.nativeEvent as InputEvent).data) go(event.target.value);
+          const chosen = !(event.nativeEvent as InputEvent).data && targets.find((target) => target.name === value);
+          if (chosen) go(chosen);
         }}
       />
       <datalist id="places">
-        {names.map((name) => (
+        {targets.map(({ name }) => (
           <option key={name} value={name} />
         ))}
       </datalist>
+      <p role="status">{missing && copy.notFound(missing)}</p>
     </form>
   );
 }

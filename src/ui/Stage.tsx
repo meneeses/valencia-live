@@ -14,7 +14,7 @@ interface Props {
   selection: Selection | null;
   onReady: (scene: CityScene) => void;
   onFailed: () => void;
-  onSelect: (selection: Selection | null) => void;
+  onSelect: (selection: Selection | null, byKeyboard?: boolean) => void;
   onUserMove: () => void;
   onLeaveCity: (outside: boolean) => void;
 }
@@ -44,7 +44,7 @@ export function Stage(props: Props) {
           loadChunk: loader.chunk,
           lite: matchMedia('(pointer: coarse), (max-width: 760px)').matches,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-          onSelect: (selection) => callbacks.current.onSelect(selection),
+          onSelect: (selection, byKeyboard) => callbacks.current.onSelect(selection, byKeyboard),
           onUserMove: () => callbacks.current.onUserMove(),
           onLeaveCity: (outside) => callbacks.current.onLeaveCity(outside),
         });

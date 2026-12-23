@@ -5,6 +5,7 @@ export type FailureKind =
   | 'http' // an answer with an error status
   | 'schema' // an answer in a shape we do not understand
   | 'outdated' // a well-formed answer with values too old to call live
+  | 'expired' // a timetable whose last day has passed
   | 'breaker-open'; // we did not even ask
 
 export class SourceError extends Error {

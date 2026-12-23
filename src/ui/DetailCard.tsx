@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { countOnStretch } from '../domain/network.ts';
 import type { FeedReading } from '../resilience/feed.ts';
 import type { Selection } from '../scene/city-scene.ts';
@@ -18,13 +18,23 @@ interface Props {
   state: CityState;
   selection: Selection;
   following: boolean;
+  /** Opened with the keyboard: the focus goes to the card, and Escape brings it back. */
+  takeFocus: boolean;
   onFollow: (id: string | null) => void;
   onClose: () => void;
 }
 
 export function DetailCard(props: Props) {
-  const { layer } = props.selection;
-  return layer === 'buses' || layer === 'rail' ? <VehicleCard {...props} /> : <PlaceCard {...props} />;
+  const { layer, id } = props.selection;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (props.takeFocus) (box.current?.querySelector<HTMLElement>('.wide') ?? box.current?.querySelector('button'))?.focus();
+  }, [props.takeFocus, layer, id]);
+  return (
+    <div ref={box} className="card-box" onKeyDown={(event) => event.key === 'Escape' && props.onClose()}>
+      {layer === 'buses' || layer === 'rail' ? <VehicleCard {...props} /> : <PlaceCard {...props} />}
+    </div>
+  );
 }
 
 function VehicleCard({ copy, state, selection, following, onFollow, onClose }: Props) {

@@ -75,6 +75,8 @@ export function SourcesPanel({ copy, state, onClose }: { copy: Copy; state: City
   );
 }
 
+export const hasExpired = (source: SourceHealth): boolean => source.lastFailure?.kind === 'expired' && source.failures > 0;
+
 interface RowProps {
   id: FeedId;
   feed: FeedState<unknown>;
@@ -86,6 +88,8 @@ interface RowProps {
 function FeedRow({ id, feed, copy, now, onToggle }: RowProps) {
   const { reading } = feed;
   const only = feed.sources.length === 1 ? feed.sources[0]! : null;
+  // What a finished timetable said on its last day is of no use to anyone today.
+  const ended = reading?.origin !== 'live' && feed.sources.some(hasExpired);
   const tone: Tone = !reading ? 'idle' : reading.origin !== 'live' ? 'bad' : feed.onFallback ? 'warn' : isTimetable(reading.sourceId) ? 'plan' : 'good';
   const age = reading && reading.origin !== 'snapshot' ? copy.age((now - (reading.observedAt ?? reading.fetchedAt)) / 1000) : null;
   return (
@@ -95,7 +99,7 @@ function FeedRow({ id, feed, copy, now, onToggle }: RowProps) {
         <strong>{copy.feeds[id]}</strong>
         {only && only.retryAt === null && only.latencyMs !== null && <span className="feed-latency">{copy.panel.answeredIn(only.latencyMs)}</span>}
         <span className="feed-age" data-origin={reading?.origin} title={copy.panel.ageHint}>
-          {reading ? (reading.origin === 'live' ? (isTimetable(reading.sourceId) ? copy.panel.timetable : age) : [copy.panel[reading.origin], age].filter(Boolean).join(', ')) : copy.panel.waiting}
+          {ended ? copy.panel.nothing : reading ? (reading.origin === 'live' ? (isTimetable(reading.sourceId) ? copy.panel.timetable : age) : [copy.panel[reading.origin], age].filter(Boolean).join(', ')) : copy.panel.waiting}
         </span>
         {only && <Plug source={only} copy={copy} feedName={copy.feeds[id]} onToggle={onToggle} />}
       </div>
@@ -128,8 +132,11 @@ function SourceRow({ source, copy, now, serving, standby, children }: SourceRowP
   const outage = city.outageOf(source.id);
   const open = source.retryAt !== null;
 
+  const expired = hasExpired(source);
+
   let status: string;
   if (standby && !source.inFlight) status = copy.panel.standby;
+  else if (expired) status = copy.panel.expired;
   else if (open) {
     const seconds = Math.ceil((source.retryAt! - now) / 1000);
     status = copy.panel.breakerOpen(source.inFlight ? 0 : Math.max(0, seconds));
@@ -142,7 +149,7 @@ function SourceRow({ source, copy, now, serving, standby, children }: SourceRowP
       <span className="source-name">{name}</span>
       <span className="source-status">
         {status}
-        {open && !standby && !outage && (
+        {open && !standby && !outage && !expired && (
           <button type="button" className="link" onClick={() => city.probe(source.id)}>
             {copy.panel.tryNow}
           </button>
