@@ -1,6 +1,7 @@
 import { createLocalStore } from './resilience/store.ts';
 import { Journal } from './resilience/journal.ts';
-import type { Network } from './domain/timetable.ts';
+import type { Network, Timetable } from './domain/timetable.ts';
+import type { PlacesFile } from './domain/search.ts';
 import { createCity, type Snapshot } from './sources/catalog.ts';
 
 /** The one place where the engine meets the browser. */
@@ -14,6 +15,41 @@ const storage = (() => {
 
 /** Asked for by the feeds and by the scene; the browser downloads it once. */
 export const loadNetwork = async (): Promise<Network> => (await import('./data/tracks.json')).default as unknown as Network;
+
+/** Asked for once and kept. A failure is not kept, so the next visit to the box tries again. */
+function once<T>(load: () => Promise<T>): () => Promise<T> {
+  let asked: Promise<T> | null = null;
+  return () => (asked ??= load().catch((error: unknown) => ((asked = null), Promise.reject(error))));
+}
+
+async function ownFile<T>(path: string): Promise<T> {
+  const response = await fetch(`${import.meta.env.BASE_URL}${path}`);
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return (await response.json()) as T;
+}
+
+/** Street and place names, fetched when somebody first wants to look for one. */
+export const loadPlaces = once(() => ownFile<PlacesFile>('places.json'));
+
+export const loadTimetables = once(() => Promise.all([ownFile<Timetable>('transit/trains.json'), ownFile<Timetable>('transit/metro.json')]));
+
+/** Written on this device and never sent anywhere. */
+export const memory = {
+  get(key: string): string | null {
+    try {
+      return storage?.getItem(`valencia-live:${key}`) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string): void {
+    try {
+      storage?.setItem(`valencia-live:${key}`, value);
+    } catch {
+      // Not remembered, not a problem.
+    }
+  },
+};
 
 export const city = createCity({
   fetch: (url, init) => fetch(url, { ...init, credentials: 'omit', referrerPolicy: 'no-referrer' }),

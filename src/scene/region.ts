@@ -1,6 +1,6 @@
 import { CircleGeometry, BufferAttribute, Group, Mesh, SphereGeometry, type WebGLRenderer } from 'three';
 import { Silhouette } from './bake.ts';
-import { createBuildings, fadeBuildings, simplifyBuildings } from './buildings.ts';
+import { createBuildings, fadeBuildings, openBuildings, simplifyBuildings } from './buildings.ts';
 import { chooseChunks, chooseEvictions, type Eye } from './chunks.ts';
 import { LAND } from './format.ts';
 import { createGround, createGroundOnSlopes } from './ground.ts';
@@ -86,8 +86,10 @@ export class Region {
   tick(seconds: number, eye: Eye, renderer: WebGLRenderer): boolean {
     this.#request(eye);
     const far = (this.#far = eye.distance > (this.#far ? DETAILED_BELOW : SIMPLER_ABOVE));
+    openBuildings([...this.#blocks.values(), ...[...this.#chunks.values()].map((chunk) => chunk.buildings)], uniforms.subject.value.w > 0);
     simplifyBuildings(far);
     this.trees.simplify(far);
+    this.trees.tick(eye.eye);
     let moved = false;
     for (const chunk of this.#chunks.values()) {
       if (chunk.risen >= 1) continue;

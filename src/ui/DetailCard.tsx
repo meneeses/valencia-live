@@ -17,10 +17,10 @@ interface Props {
   copy: Copy;
   state: CityState;
   selection: Selection;
-  following: boolean;
+  following: 'above' | 'riding' | null;
   /** Opened with the keyboard: the focus goes to the card, and Escape brings it back. */
   takeFocus: boolean;
-  onFollow: (id: string | null) => void;
+  onFollow: (id: string | null, ride?: boolean) => void;
   onClose: () => void;
 }
 
@@ -80,9 +80,14 @@ function VehicleCard({ copy, state, selection, following, onFollow, onClose }: P
               {delay === null ? copy.card.delayUnknown : delay > 0 ? copy.card.late(delay) : delay < 0 ? copy.card.early(-delay) : copy.card.onTime}
             </p>
           )}
-          <button type="button" className="wide" aria-pressed={following} onClick={() => onFollow(following ? null : vehicle.id)}>
-            {following ? copy.card.unfollow : copy.card.follow}
-          </button>
+          <div className="pair">
+            <button type="button" className="wide" aria-pressed={following === 'above'} onClick={() => onFollow(following === 'above' ? null : vehicle.id)}>
+              {following === 'above' ? copy.card.unfollow : copy.card.follow}
+            </button>
+            <button type="button" className="wide" aria-pressed={following === 'riding'} onClick={() => onFollow(following === 'riding' ? null : vehicle.id, true)}>
+              {following === 'riding' ? copy.card.unfollow : copy.card.ride}
+            </button>
+          </div>
         </>
       )}
       <p className="origin" data-origin={reading.origin}>

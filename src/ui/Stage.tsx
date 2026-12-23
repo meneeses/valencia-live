@@ -12,9 +12,11 @@ interface Props {
   lightAt: number;
   hidden: ReadonlySet<LayerId>;
   selection: Selection | null;
+  pin: { x: number; z: number } | null;
   onReady: (scene: CityScene) => void;
   onFailed: () => void;
   onSelect: (selection: Selection | null, byKeyboard?: boolean) => void;
+  onGround: (x: number, z: number) => void;
   onUserMove: () => void;
   onLeaveCity: (outside: boolean) => void;
 }
@@ -45,6 +47,7 @@ export function Stage(props: Props) {
           lite: matchMedia('(pointer: coarse), (max-width: 760px)').matches,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
           onSelect: (selection, byKeyboard) => callbacks.current.onSelect(selection, byKeyboard),
+          onGround: (x, z) => callbacks.current.onGround(x, z),
           onUserMove: () => callbacks.current.onUserMove(),
           onLeaveCity: (outside) => callbacks.current.onLeaveCity(outside),
         });
@@ -71,6 +74,8 @@ export function Stage(props: Props) {
   useEffect(() => scene?.setSun(sunPosition(props.lightAt)), [scene, props.lightAt]);
   useEffect(() => scene?.setHidden(props.hidden), [scene, props.hidden]);
   useEffect(() => scene?.select(props.selection), [scene, props.selection]);
+
+  useEffect(() => scene?.setPin(props.pin), [scene, props.pin]);
 
   // Straight from the feeds to the scene: React does not need to render for a column to grow.
   useEffect(() => {

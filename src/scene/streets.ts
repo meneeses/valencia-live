@@ -151,23 +151,25 @@ interface Lane {
   cars: number;
 }
 
+/** Within this distance of the camera a car has wheels. */
+const DETAILED_METRES = 420;
+
 /**
  * Cars spread along the counted streets. Their number is real, in the sense that density is
  * flow divided by speed; where each one is, nobody knows, and the interface says so.
  */
 export class Cars {
   readonly group = new Group();
-  readonly #mesh: InstancedMesh;
+  /** The ones next to the camera, and all the others. */
+  readonly #near: InstancedMesh;
+  readonly #far: InstancedMesh;
   readonly #max: number;
   #lanes: Lane[] = [];
   #time = 0;
+  #eye = { x: 0, z: 0 };
 
   constructor(max: number) {
     this.#max = max;
-    const geometry = carGeometry();
-    const paint = new InstancedBufferAttribute(new Float32Array(max), 1);
-    for (let i = 0; i < max; i++) paint.setX(i, (i * 0.618) % 1);
-    geometry.setAttribute('paint', paint);
     const material = litMaterial('car', {}, {
       vertexHead: 'attribute float paint; attribute float part; flat varying float vPaint; flat varying float vPart; varying vec3 vAt;',
       vertex: /* glsl */ `
@@ -187,12 +189,18 @@ export class Cars {
       `,
       emissive: 'totalEmissiveRadiance += (vAt.z > 0.0 ? vec3(1.0, 0.92, 0.70) * 2.6 : vec3(1.0, 0.10, 0.04) * 1.9) * uNight * max(lamp, vPart < 1.5 ? smoothstep(1.2, 2.1, abs(vAt.z)) * 0.7 : 0.0);',
     });
-    this.#mesh = new InstancedMesh(geometry, material, max);
-    this.#mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.#mesh.frustumCulled = false;
-    this.#mesh.receiveShadow = true;
-    this.#mesh.count = 0;
-    this.group.add(this.#mesh);
+    const make = (geometry: BufferGeometry, most: number) => {
+      geometry.setAttribute('paint', new InstancedBufferAttribute(new Float32Array(most), 1).setUsage(DynamicDrawUsage));
+      const mesh = new InstancedMesh(geometry, material, most);
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      mesh.count = 0;
+      this.group.add(mesh);
+      return mesh;
+    };
+    this.#near = make(carGeometry(), Math.min(max, 400));
+    this.#far = make(carGeometry(true), max);
   }
 
   update(readings: TrafficCount[]): void {
@@ -218,20 +226,24 @@ export class Cars {
       used += lane.cars;
     }
     this.#lanes = lanes.filter((lane) => lane.cars > 0);
-    this.#mesh.count = used;
     this.tick(0);
   }
 
-  tick(seconds: number): void {
+  tick(seconds: number, eye = this.#eye): void {
     this.#time += seconds;
-    const matrix = this.#mesh.instanceMatrix.array;
+    this.#eye = eye;
+    this.#near.count = this.#far.count = 0;
     let index = 0;
     for (const lane of this.#lanes) {
       for (let i = 0; i < lane.cars; i++, index++) {
         const jitter = ((index * 0.7548) % 1) * 0.8;
         const progress = ((i + jitter) / lane.cars + (this.#time * CAR_SPEED * TIME_LAPSE) / lane.total) % 1;
         const { x, z, dx, dz } = pointAt(lane.line, lane.lengths, progress);
-        const o = index * 16;
+        const isNear = Math.hypot(x - eye.x, z - eye.z) < DETAILED_METRES && this.#near.count < this.#near.instanceMatrix.count;
+        const mesh = isNear ? this.#near : this.#far;
+        const matrix = mesh.instanceMatrix.array;
+        mesh.geometry.getAttribute('paint').array[mesh.count] = (index * 0.618) % 1;
+        const o = mesh.count++ * 16;
         // Rotation about the vertical axis, written out: this runs for every car on every frame.
         matrix[o] = dz;
         matrix[o + 2] = -dx;
@@ -243,7 +255,10 @@ export class Cars {
         matrix[o + 15] = 1;
       }
     }
-    this.#mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of [this.#near, this.#far]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      (mesh.geometry.getAttribute('paint') as InstancedBufferAttribute).needsUpdate = true;
+    }
   }
 }
 

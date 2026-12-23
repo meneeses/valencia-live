@@ -1,7 +1,9 @@
 import {
   Color,
+  ConeGeometry,
   DirectionalLight,
   FogExp2,
+  Group,
   HemisphereLight,
   MathUtils,
   Mesh,
@@ -12,6 +14,7 @@ import {
   Raycaster,
   RingGeometry,
   Scene,
+  SphereGeometry,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -50,6 +53,8 @@ export interface SceneOptions {
   lite: boolean;
   reducedMotion: boolean;
   onSelect: (selection: Selection | null, byKeyboard?: boolean) => void;
+  /** A tap where there is nothing but ground, in metres on the map. */
+  onGround: (x: number, z: number) => void;
   onUserMove: () => void;
   /** Whether the camera looks at a place that the city's own services do not cover. */
   onLeaveCity: (outside: boolean) => void;
@@ -80,13 +85,17 @@ export class CityScene {
   readonly #dials = new ParkingDials();
   readonly #signs: Signs;
   readonly #halo: Mesh;
+  readonly #pin: Group;
   readonly #trafficShown = { value: 1 };
   readonly #size = new Vector2(1, 1);
   readonly #resize: ResizeObserver;
   readonly #groundAt: (x: number, z: number) => number;
   readonly #shadow = { x: Infinity, z: Infinity, reach: 0, direction: new Vector3() };
 
-  #inset = 0;
+  /** Told whenever the camera has moved. The compass listens. */
+  onView: (view: View) => void = () => {};
+
+  #inset = { right: 0, bottom: 0 };
   #data: Partial<CityData> = {};
   #hidden = new Set<LayerId>();
   #selected: Selection | null = null;
@@ -97,6 +106,8 @@ export class CityScene {
   /** Half of what has to stay in view of the vehicle that the camera follows, in metres; or 0. */
   #subjectReach = 0;
   #shadowAge = 0;
+  #lastFrom = NaN;
+  #lastPitch = NaN;
   #last = 0;
   #frame = 0;
   #slowFrames = 0;
@@ -111,9 +122,13 @@ export class CityScene {
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     this.#renderer = renderer;
-    // On a plain screen a computer draws more pixels than it shows: thin edges stop crawling.
+    // Many surfaces carry values that are the same on all three corners. Taken from the first corner
+    // instead of the last, Direct3D needs no extra stage for them, which makes every frame cheaper.
+    const corners = renderer.getContext().getExtension('WEBGL_provoking_vertex') as { provokingVertexWEBGL(mode: number): void; FIRST_VERTEX_CONVENTION_WEBGL: number } | null;
+    corners?.provokingVertexWEBGL(corners.FIRST_VERTEX_CONVENTION_WEBGL);
+    // On a plain screen a computer draws a few more pixels than it shows: thin edges stop crawling.
     // `#adapt` takes them back where that is too much.
-    this.#pixelRatio = lite ? Math.min(devicePixelRatio, 1.6) : Math.min(2, Math.max(1.5, devicePixelRatio));
+    this.#pixelRatio = lite ? Math.min(devicePixelRatio, 1.6) : MathUtils.clamp(devicePixelRatio, 1.25, 2);
     renderer.setPixelRatio(this.#pixelRatio);
 
     this.#sun.castShadow = true;
@@ -132,7 +147,9 @@ export class CityScene {
     );
     this.#halo.visible = false;
     this.#halo.renderOrder = 10;
+    this.#pin = createPin();
     this.#scene.add(
+      this.#pin,
       this.#region.group,
       this.#ribbons.mesh,
       createLandmarks(base.hills.near),
@@ -220,9 +237,9 @@ export class CityScene {
     this.#renderer.shadowMap.needsUpdate = true;
   }
 
-  /** Pixels covered by the interface on the right-hand side. */
-  setInset(pixels: number): void {
-    this.#inset = pixels;
+  /** Pixels covered by the interface on the right-hand side and at the bottom. */
+  setInset(right: number, bottom: number): void {
+    this.#inset = { right, bottom };
     this.#fit();
   }
 
@@ -234,8 +251,14 @@ export class CityScene {
     this.#signs.setPlate(vehicle && name ? { text: vehicle.line, color: name.color, live: vehicle.basis === 'live' } : null);
   }
 
-  /** Travels with a bus or a train until the visitor drags the map away. */
-  follow(id: string, onEnd: () => void): void {
+  /** A needle in the map, on the place that was searched for or touched. */
+  setPin(at: { x: number; z: number } | null): void {
+    this.#pin.visible = at !== null;
+    if (at) this.#pin.position.set(at.x, this.#groundAt(at.x, at.z), at.z);
+  }
+
+  /** Travels with a bus or a train until the visitor drags the map away; from above, or riding just behind it. */
+  follow(id: string, onEnd: () => void, ride = false): void {
     const at = () => this.#transit?.positionOf(id) ?? null;
     const start = at();
     const vehicle = this.#vehicles().find((v) => v.id === id);
@@ -247,12 +270,18 @@ export class CityScene {
     const distance = MathUtils.clamp(26 + length * 1.7, 55, 230) * upright;
     const from = MathUtils.radToDeg(Math.atan2(-start.dx, start.dz)) + 32;
     this.#subjectReach = 7 + length * 0.45;
-    this.rig.follow({ at, view: { distance, from, pitch: 34 } }, () => (this.stopFollowing(), onEnd()), this.#options.reducedMotion);
+    const behind = () => {
+      const now = at();
+      return now && MathUtils.radToDeg(Math.atan2(-now.dx, now.dz)) + 7;
+    };
+    const leader = ride ? { at, behind, view: { distance: MathUtils.clamp(24 + length * 0.75, 48, 120), from: behind()!, pitch: 15 } } : { at, view: { distance, from, pitch: 34 } };
+    this.rig.follow(leader, () => (this.stopFollowing(), onEnd()), this.#options.reducedMotion);
   }
 
   stopFollowing(): void {
     this.#subjectReach = 0;
-    this.rig.follow(null);
+    // Only then: letting go also ends a flight, and closing a card must not stop the way to the next place.
+    if (this.rig.isFollowing) this.rig.follow(null);
   }
 
   /** Flies close to a selected thing, from the side the camera is already on. */
@@ -265,6 +294,14 @@ export class CityScene {
 
   fly(view: View, seconds: number): Promise<boolean> {
     return this.rig.flyTo(view, this.#options.reducedMotion ? 0 : seconds);
+  }
+
+  /** One notch closer or further, one turn, or one tilt: what the buttons do. */
+  nudge(change: { closer?: number; from?: number; pitch?: number }): void {
+    const { closer = 1, ...rest } = change;
+    const view = { ...this.rig.view, ...rest };
+    view.distance = MathUtils.clamp(view.distance * closer, 45, 46_000);
+    void this.fly(view, 0.45);
   }
 
   dispose(): void {
@@ -289,7 +326,12 @@ export class CityScene {
     uniforms.time.value = this.#time;
 
     this.rig.tick(seconds);
-    const { distance } = this.rig.view;
+    const view = this.rig.view;
+    const { distance } = view;
+    if (Math.abs(view.from - this.#lastFrom) > 0.2 || Math.abs(view.pitch - this.#lastPitch) > 0.5 || Number.isNaN(this.#lastFrom)) {
+      [this.#lastFrom, this.#lastPitch] = [view.from, view.pitch];
+      this.onView(view);
+    }
     const { target } = this.rig.controls;
     const { position } = this.rig.camera;
     const grown = this.#region.tick(seconds, { eye: { x: position.x, z: position.z }, target: { x: target.x, z: target.z }, distance }, this.#renderer);
@@ -306,10 +348,11 @@ export class CityScene {
     this.#fog.density = 0.62 / (distance + 5600);
 
     if (this.#bikes.tick(seconds, still)) this.#renderer.shadowMap.needsUpdate = true;
-    if (!still) this.#cars.tick(seconds);
+    this.#cars.tick(still ? 0 : seconds, position);
     this.#balloons.tick(this.#time, still);
     this.#dials.tick();
     this.#moveHalo();
+    if (this.#pin.visible) this.#pin.scale.setScalar(MathUtils.clamp(this.rig.camera.position.distanceTo(this.#pin.position) * 0.05, 6, 1_500));
     this.#aimShadows(distance);
     this.#renderer.render(this.#scene, this.rig.camera);
     const selected = isVehicle(this.#selected) && this.#transit?.positionOf(this.#selected.id);
@@ -388,7 +431,8 @@ export class CityScene {
     const { camera } = this.rig;
     camera.aspect = clientWidth / clientHeight;
     camera.fov = camera.aspect < 0.8 ? 50 : 38;
-    if (this.#inset) camera.setViewOffset(clientWidth, clientHeight, this.#inset / 2, 0, clientWidth, clientHeight);
+    const { right, bottom } = this.#inset;
+    if (right || bottom) camera.setViewOffset(clientWidth, clientHeight, right / 2, bottom / 2, clientWidth, clientHeight);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     const canvas = this.#renderer.getSize(new Vector2());
@@ -406,7 +450,11 @@ export class CityScene {
     canvas.addEventListener('pointerup', (event) => {
       const isTap = down && Math.hypot(event.offsetX - down.x, event.offsetY - down.y) < 6;
       down = null;
-      if (isTap && event.button === 0) this.#options.onSelect(this.#pick(event.offsetX, event.offsetY));
+      if (!isTap || event.button !== 0) return;
+      const found = this.#pick(event.offsetX, event.offsetY);
+      const ground = found ? null : this.#groundUnder(event.offsetX, event.offsetY);
+      if (ground) this.#options.onGround(ground.x, ground.z);
+      else this.#options.onSelect(found);
     });
     canvas.addEventListener('pointermove', (event) => {
       if (event.pointerType !== 'mouse' || event.buttons) return;
@@ -454,11 +502,15 @@ export class CityScene {
     }
     if (best || this.#hidden.has('traffic')) return best;
 
-    const ray = new Raycaster();
-    ray.setFromCamera(new Vector2((x / this.#size.x) * 2 - 1, 1 - (y / this.#size.y) * 2), this.rig.camera);
-    const ground = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
+    const ground = this.#groundUnder(x, y);
     const id = ground && nearestStretch(ground.x, ground.z, 14 * uniforms.lift.value);
     return id && this.#data.traffic?.some((segment) => segment.id === id) ? { layer: 'traffic', id } : null;
+  }
+
+  #groundUnder(x: number, y: number): Vector3 | null {
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2((x / this.#size.x) * 2 - 1, 1 - (y / this.#size.y) * 2), this.rig.camera);
+    return ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
   }
 
   *#pickable(): Generator<{ selection: Selection; foot: Vector3; top: Vector3 }> {
@@ -521,3 +573,18 @@ export class CityScene {
 const isVehicle = (selection: Selection | null): selection is Selection => selection?.layer === 'buses' || selection?.layer === 'rail';
 
 const HALO = new Color('#fff6dc');
+
+/** A saffron needle, one unit high, drawn over everything: it marks a place, and is not a thing in the city. */
+function createPin(): Group {
+  const paint = (color: string) => new MeshBasicMaterial({ color, depthTest: false, toneMapped: false, fog: false });
+  const parts = [
+    new Mesh(new ConeGeometry(0.2, 0.62, 24).rotateX(Math.PI).translate(0, 0.31, 0), paint('#14306e')),
+    new Mesh(new SphereGeometry(0.26, 24, 16).translate(0, 0.72, 0), paint('#14306e')),
+    new Mesh(new SphereGeometry(0.17, 24, 16).translate(0, 0.72, 0), paint('#f2b11d')),
+  ];
+  const pin = new Group();
+  parts.forEach((part, i) => (part.renderOrder = 11 + i));
+  pin.add(...parts);
+  pin.visible = false;
+  return pin;
+}

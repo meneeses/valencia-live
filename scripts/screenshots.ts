@@ -17,10 +17,12 @@ interface Shot {
   /** Added just before the picture. */
   css?: string;
   unplug?: RegExp[];
-  /** Keeps the panel with the sources open. */
+  /** Opens the panel with the sources. */
   panel?: boolean;
   /** Travels with the first live train that is between two stations. */
   follow?: boolean;
+  /** Looks for this and opens the first answer. */
+  search?: string;
 }
 
 const LAPTOP = { width: 1440, height: 810 };
@@ -34,6 +36,7 @@ const SHOTS: Shot[] = [
   { path: 'docs/catarroja.png', ...LAPTOP, minutes: 11 * 60, view: { x: -2_650, z: 7_050, distance: 1_350, from: 35, pitch: 32 } },
   { path: 'docs/port.png', ...LAPTOP, minutes: 16 * 60, view: { x: 3_900, z: 3_700, distance: 900, from: 285, pitch: 20 } },
   { path: 'docs/train.png', ...LAPTOP, minutes: 13 * 60, follow: true },
+  { path: 'docs/search.png', ...LAPTOP, minutes: 11 * 60, search: 'estació del nord' },
   { path: 'docs/unplugged.png', ...LAPTOP, minutes: 12.5 * 60, panel: true, unplug: [/Renfe live map/, /Renfe open feed/, /Valenbisi/] },
   { path: 'docs/mobile.png', width: 390, height: 844, minutes: 12.5 * 60 },
   {
@@ -41,7 +44,7 @@ const SHOTS: Shot[] = [
     width: 1200,
     height: 630,
     minutes: 15 * 60,
-    css: '.corner, .panel, .tools, .credits { display: none !important } .headline { zoom: 1.25 }',
+    css: '.corner, .panel, .tools, .map-tools, .credits { display: none !important } .headline { zoom: 1.25 }',
   },
 ];
 
@@ -73,7 +76,7 @@ async function followTrain(page: Page): Promise<void> {
       await page.waitForTimeout(20);
       if ((await page.locator('canvas').evaluate((canvas) => canvas.style.cursor)) !== 'pointer') continue;
       await page.mouse.click(x, y);
-      const button = page.locator('.card .wide');
+      const button = page.locator('.card .wide').first();
       if (await button.isVisible().catch(() => false)) {
         await button.click();
         await page.waitForTimeout(3_000);
@@ -85,16 +88,22 @@ async function followTrain(page: Page): Promise<void> {
 
 const only = process.argv.slice(2);
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
-for (const { path, width, height, minutes, view, css, unplug = [], panel, follow } of SHOTS) {
+for (const { path, width, height, minutes, view, css, unplug = [], panel, follow, search } of SHOTS) {
   if (only.length && !only.some((name) => path.includes(name))) continue;
   const page = await browser.newPage({ viewport: { width, height } });
   await page.goto(`${URL_BASE}?notour`);
   await page.waitForSelector('[data-ready=true]');
   await page.locator('.track input').fill(String(minutes));
-  if (width > 1_000 && !panel) await page.locator('.sources-chip').click();
+  if (panel) await page.locator('.sources-chip').click();
   if (view) await page.evaluate((next) => void ((window as unknown as Hook).scene.rig.view = next), view);
   await page.waitForTimeout(8_000);
   if (follow) await followTrain(page);
+  if (search) {
+    await page.getByRole('combobox').fill(search);
+    await page.waitForTimeout(1_500);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(7_000);
+  }
   for (const name of unplug) await page.getByRole('switch', { name }).first().click();
   if (unplug.length) await page.waitForTimeout(12_000);
   if (css) await page.addStyleTag({ content: css });

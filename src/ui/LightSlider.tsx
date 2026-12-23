@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatMinutes, MINUTES_PER_DAY, minutesInValencia, todayAt } from '../domain/clock.ts';
 import { sunPosition } from '../domain/sun.ts';
 import type { Copy } from './i18n.ts';
+import { Icon } from './Icon.tsx';
 
 interface Props {
   copy: Copy;
@@ -11,20 +12,40 @@ interface Props {
   onChange: (minutes: number | null) => void;
 }
 
+/** A whole day goes by in this time. */
+const DAY_SECONDS = 48;
+const STEP_MS = 40;
+
 /** Changes the light and nothing else, and says so. */
 export function LightSlider({ copy, now, chosen, onChange }: Props) {
   const current = minutesInValencia(now);
   const day = Math.floor(now / 86_400_000);
   const sky = useMemo(() => skyGradient(day * 86_400_000 + 43_200_000), [day]);
   const shown = chosen ?? current;
+  const [playing, setPlaying] = useState(false);
+  const minute = useRef(shown);
+  minute.current = shown;
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      const time = performance.now();
+      onChange((minute.current + ((time - last) / 1000 / DAY_SECONDS) * MINUTES_PER_DAY) % MINUTES_PER_DAY);
+      last = time;
+    }, STEP_MS);
+    return () => clearInterval(timer);
+  }, [playing, onChange]);
   return (
     <div className="tile light" data-following={chosen === null}>
       <div className="light-head">
+        <button type="button" className="play" aria-label={playing ? copy.light.pause : copy.light.play} title={playing ? copy.light.pause : copy.light.play} onClick={() => setPlaying(!playing)}>
+          <Icon name={playing ? 'pause' : 'play'} />
+        </button>
         <span>
           {copy.light.label} <b>{formatMinutes(shown)}</b> {chosen === null && copy.light.now}
         </span>
         {chosen !== null && (
-          <button type="button" className="link" onClick={() => onChange(null)}>
+          <button type="button" className="link" onClick={() => (setPlaying(false), onChange(null))}>
             {copy.light.back}
           </button>
         )}
@@ -39,7 +60,7 @@ export function LightSlider({ copy, now, chosen, onChange }: Props) {
           aria-label={copy.light.slider}
           aria-valuetext={formatMinutes(shown)}
           style={{ backgroundImage: sky }}
-          onChange={(event) => onChange(event.target.valueAsNumber)}
+          onChange={(event) => (setPlaying(false), onChange(event.target.valueAsNumber))}
         />
         <span className="now-mark" style={{ left: `${(current / MINUTES_PER_DAY) * 100}%` }} aria-hidden="true" />
       </div>

@@ -16,6 +16,8 @@ export interface View {
 export interface Leader {
   at: () => { x: number; z: number } | null;
   view: Pick<View, 'distance' | 'from' | 'pitch'>;
+  /** Rides along: the camera keeps to this side, whatever way the road turns. */
+  behind?: () => number | null;
 }
 
 interface Flight {
@@ -32,6 +34,8 @@ const LIMITS = { minX: -15_500, maxX: 14_000, minZ: -26_500, maxZ: 20_500, near:
 /** How the camera comes closer to what it follows: three quarters of the way in half a second. */
 const APPROACH_PER_SECOND = 2.8;
 const APPROACH_SECONDS = 2.6;
+/** How fast the ride turns into a bend. */
+const TURN_PER_SECOND = 1.6;
 /** How far the visitor has to pull the map before it lets go of the vehicle it follows. */
 const LET_GO_METRES = 3;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
@@ -46,6 +50,7 @@ export class CameraRig {
   /** What is left of the way to the leader, and of the time to take its point of view. */
   readonly #lag = new Vector3();
   #approaching = 0;
+  #riding = false;
   readonly #groundAt: (x: number, z: number) => number;
   #onLetGo: () => void = () => {};
 
@@ -61,6 +66,7 @@ export class CameraRig {
     controls.zoomToCursor = true;
     controls.addEventListener('start', () => {
       this.#approaching = 0;
+      this.#riding = false;
       this.stop();
       this.#onUserMove();
     });
@@ -86,6 +92,7 @@ export class CameraRig {
   follow(leader: Leader | null, onLetGo: () => void = () => {}, atOnce = false): void {
     this.stop();
     this.#leader = leader;
+    this.#riding = Boolean(leader?.behind);
     const at = leader?.at();
     if (leader && at) {
       this.#lag.copy(this.controls.target).sub(new Vector3(at.x, this.#groundAt(at.x, at.z), at.z));
@@ -98,6 +105,10 @@ export class CameraRig {
     }
     this.#onLetGo = onLetGo;
     this.controls.zoomToCursor = leader === null;
+  }
+
+  get isFollowing(): boolean {
+    return this.#leader !== null;
   }
 
   #letGo(): void {
@@ -207,8 +218,22 @@ export class CameraRig {
     this.#lag.multiplyScalar(left);
     const now = this.view;
     const [x, z] = [at.x + this.#lag.x, at.z + this.#lag.z];
-    if (this.#approaching <= 0) {
+    const behind = this.#riding ? leader.behind?.() : null;
+    if (this.#approaching <= 0 && typeof behind !== 'number') {
       this.view = { ...now, x, z };
+      return;
+    }
+    if (typeof behind === 'number') {
+      const swing = MathUtils.euclideanModulo(now.from - behind + 180, 360) - 180;
+      const { distance, pitch } = this.#approaching > 0 ? leader.view : now;
+      this.#approaching -= seconds;
+      this.view = {
+        x,
+        z,
+        distance: distance * (now.distance / distance) ** left,
+        from: behind + swing * Math.exp(-seconds * TURN_PER_SECOND),
+        pitch: MathUtils.lerp(pitch, now.pitch, left),
+      };
       return;
     }
     this.#approaching -= seconds;

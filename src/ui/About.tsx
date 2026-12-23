@@ -7,7 +7,7 @@ const SOURCES = [
   ['Metro and tram timetable', 'Metrovalencia (FGV)', 'https://www.metrovalencia.es'],
   ['Weather warnings', '© AEMET', 'https://www.aemet.es/es/eltiempo/prediccion/avisos?k=val'],
   ['Hills', 'Terrain Tiles (Mapzen, AWS): SRTM, EU-DEM, IGN', 'https://registry.opendata.aws/terrain-tiles/'],
-  ['Buildings, streets, parks', 'OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap', 'https://www.openstreetmap.org/copyright'],
+  ['Buildings, streets, parks, names', 'OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap', 'https://www.openstreetmap.org/copyright'],
   ['Traffic, counts, parking, air, weather, trees', 'Ajuntament de València (CC BY 4.0)', 'https://opendata.vlci.valencia.es'],
   ['Valenbisi', 'JCDecaux (Licence Ouverte)', 'https://developer.jcdecaux.com/#/opendata/licence'],
   ['Valenbisi, stand-in', 'CityBikes', 'https://citybik.es'],
@@ -37,6 +37,7 @@ export function About({ copy, onClose, onTour }: { copy: Copy; onClose: () => vo
         {copy.about.body.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
+        <p>{copy.about.privacy}</p>
         <p>{copy.about.warnings}</p>
         <p>{copy.about.keys}</p>
         <button type="button" className="wide" onClick={onTour}>

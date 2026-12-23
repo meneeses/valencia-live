@@ -16,8 +16,12 @@ const BODY: readonly Ring[] = [
   [0.74, 0.32, 0.64, 2.14],
 ];
 
-/** A hatchback of 4.3 metres: body, cabin with slanted windows, four wheels. In metres, nose towards z. */
-export function carGeometry(): BufferGeometry {
+/**
+ * A hatchback of 4.3 metres: body, cabin with slanted windows, four wheels. In metres, nose towards z.
+ * The plain one is for the street in the distance, where hundreds of them are a few pixels each.
+ */
+export function carGeometry(plain = false): BufferGeometry {
+  const rings = plain ? [BODY[1]!, BODY[4]!] : BODY;
   const pieces: BufferGeometry[] = [];
   const add = (positions: number[], part: number) => {
     const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(Float32Array.from(positions), 3));
@@ -27,11 +31,11 @@ export function carGeometry(): BufferGeometry {
 
   const body: number[] = [];
   const corners = ([half, low, high, z]: Ring) => [[-half, low, z], [-half * 0.96, high, z], [half * 0.96, high, z], [half, low, z]];
-  for (let i = 1; i < BODY.length; i++) {
-    const [from, to] = [corners(BODY[i - 1]!), corners(BODY[i]!)];
+  for (let i = 1; i < rings.length; i++) {
+    const [from, to] = [corners(rings[i - 1]!), corners(rings[i]!)];
     for (let k = 0; k < 3; k++) body.push(...quad(from[k]!, to[k]!, to[k + 1]!, from[k + 1]!));
   }
-  const [back, front] = [corners(BODY[0]!), corners(BODY.at(-1)!)];
+  const [back, front] = [corners(rings[0]!), corners(rings.at(-1)!)];
   body.push(...quad(back[3]!, back[0]!, back[1]!, back[2]!), ...quad(front[0]!, front[3]!, front[2]!, front[1]!));
   add(body, PAINTED);
 
@@ -41,6 +45,7 @@ export function carGeometry(): BufferGeometry {
   add([0, 1, 2, 3].flatMap((k) => quad(foot[k]!, foot[(k + 1) % 4]!, roof[(k + 1) % 4]!, roof[k]!)), GLASS);
   add(quad(roof[0]!, roof[1]!, roof[2]!, roof[3]!), PAINTED);
 
+  if (plain) return mergeGeometries(pieces);
   for (const [x, z] of [[-0.84, -1.3], [0.84, -1.3], [-0.84, 1.32], [0.84, 1.32]] as const) {
     const wheel = new CylinderGeometry(0.33, 0.33, 0.24, 8).rotateZ(Math.PI / 2).translate(x, 0.33, z).toNonIndexed();
     add([...wheel.getAttribute('position').array], RUBBER);

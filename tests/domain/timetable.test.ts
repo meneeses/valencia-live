@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromMadridClock, isPublished, nextOnRun, runsAt, type Network, type Timetable } from '../../src/domain/timetable.ts';
+import { departuresFrom, fromMadridClock, isPublished, nextOnRun, runsAt, type Network, type Timetable } from '../../src/domain/timetable.ts';
 import { distanceAt, type Run } from '../../src/domain/transit.ts';
 import { network, readTimetable } from '../helpers.ts';
 
@@ -77,5 +77,25 @@ describe('the timetables that ship with the app', () => {
       expect(places.every((place, i) => i === 0 || place > places[i - 1]!)).toBe(true);
       expect(times.every((time, i) => i === 0 || time >= times[i - 1]!)).toBe(true);
     }
+  });
+});
+
+describe('departuresFrom', () => {
+  const one = { stop: 'One', x: 0, z: 0 };
+  const lines = (station: typeof one, when: string) => departuresFrom(table, small, station, at(when)).map(({ destination, at: time }) => [destination, time]);
+
+  it('lists what leaves in the next two hours, over midnight too', () => {
+    expect(lines(one, '2026-12-23T23:00:00')).toEqual([['Three', at('2026-12-23T23:50:00')], ['Three', at('2026-12-24T00:30:00')]]);
+  });
+
+  it('counts from when the train leaves, not from when it arrives', () => {
+    expect(lines({ stop: 'Two', x: 1000, z: 0 }, '2026-12-23T23:52:00')).toHaveLength(2);
+    expect(lines({ stop: 'Two', x: 1000, z: 0 }, '2026-12-23T23:52:20')).toHaveLength(1);
+  });
+
+  it('leaves out trains that end there, other places with that name, and days without a timetable', () => {
+    expect(lines({ stop: 'Three', x: 2000, z: 0 }, '2026-12-23T23:00:00')).toEqual([]);
+    expect(lines({ stop: 'One', x: 9000, z: 0 }, '2026-12-23T23:00:00')).toEqual([]);
+    expect(lines(one, '2027-03-01T10:00:00')).toEqual([]);
   });
 });

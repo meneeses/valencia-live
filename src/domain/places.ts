@@ -13,7 +13,7 @@ export interface Destination {
   from?: number;
 }
 
-const LANDMARKS: readonly Destination[] = [
+export const LANDMARKS: readonly Destination[] = [
   { name: 'Estació del Nord', also: ['Estación del Norte', 'Estació Nord', 'North Station'], lon: -0.37726, lat: 39.46679, distance: 520, from: 15 },
   { name: 'Estació Joaquín Sorolla', also: ['Joaquin Sorolla'], lon: -0.38164, lat: 39.45884, distance: 700 },
   { name: 'Estació del Cabanyal', also: ['Estación del Cabañal'], lon: -0.33469, lat: 39.47024, distance: 700 },
@@ -54,44 +54,6 @@ const SPANISH_TOWNS: Record<string, readonly string[]> = {
   'L’Albufera': ['La Albufera', 'Albufera lake'],
 };
 
-/** Towns, landmarks, main stations and neighbourhoods, in the order in which a tie is settled. */
-export const DESTINATIONS: readonly Destination[] = [
-  ...TOWNS.map(({ name, lon, lat, rank }) => ({ name, lon, lat, also: SPANISH_TOWNS[name] ?? [], distance: rank === 1 ? 2_400 : 1_700 })),
-  ...LANDMARKS,
-  ...ZONES.map(({ name, lon, lat }) => ({ name, lon, lat, distance: 1_500 })),
-];
+export const TOWN_PLACES: readonly Destination[] = TOWNS.map(({ name, lon, lat, rank }) => ({ name, lon, lat, also: SPANISH_TOWNS[name] ?? [], distance: rank === 1 ? 2_400 : 1_700 }));
 
-const ACCENTS = /\p{Diacritic}/gu;
-/** Words that people leave out, or write in the other language. */
-const SMALL_WORDS = new Set(['de', 'del', 'la', 'el', 'l', 'les', 'los', 'las', 'els', 'the', 'of', 'i', 'y', 'd']);
-
-/** Lower case, without accents or punctuation. */
-export const plain = (text: string): string =>
-  text.normalize('NFD').replace(ACCENTS, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-const essence = (text: string) => plain(text).split(' ').filter((word) => !SMALL_WORDS.has(word)).join(' ');
-
-/** How well a name answers what was typed; 0 for not at all. */
-function score(name: string, wanted: string, wantedEssence: string): number {
-  const [full, core] = [plain(name), essence(name)];
-  if (full === wanted || (core && core === wantedEssence)) return 4;
-  if (full.startsWith(wanted) || (wantedEssence && core.startsWith(wantedEssence))) return 3;
-  if (` ${full}`.includes(` ${wanted}`)) return 2;
-  const words = wantedEssence.split(' ');
-  if (wantedEssence && words.every((word) => ` ${core}`.includes(` ${word}`))) return 1;
-  return 0;
-}
-
-/** The entry that best fits, or null. Among equals the first one wins, so the order matters. */
-export function findPlace<T extends { name: string; also?: readonly string[] }>(places: Iterable<T>, text: string): T | null {
-  const wanted = plain(text);
-  if (!wanted) return null;
-  const wantedEssence = essence(text);
-  let best: T | null = null;
-  let bestScore = 0;
-  for (const place of places) {
-    const value = Math.max(...[place.name, ...(place.also ?? [])].map((name) => score(name, wanted, wantedEssence)));
-    if (value > bestScore) [best, bestScore] = [place, value];
-  }
-  return best;
-}
+export const ZONE_PLACES: readonly Destination[] = ZONES.map(({ name, lon, lat }) => ({ name, lon, lat, distance: 1_500 }));

@@ -127,9 +127,8 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
       vertex: 'vLivery = livery; vAt = position; vPart = part;',
       fragmentHead: 'varying vec4 vLivery; varying vec3 vAt; flat varying float vPart;',
       color: /* glsl */ `
-        // A vehicle from the timetable is a drawing of where it should be, so it is see-through.
+        // A vehicle from the timetable is a drawing of where it should be, so it has the plain colour of its line.
         bool certain = vLivery.a > 0.5;
-        if (!certain && mod(floor(gl_FragCoord.x), 2.0) + mod(floor(gl_FragCoord.y), 2.0) < 0.5) discard;
         float up = (vAt.y - ${glsl(min.y)}) / ${glsl(max.y - min.y)};
         vec3 face = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
         bool isRoof = abs(face.y) > 0.75;
@@ -150,7 +149,7 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
           window = 0.0;
           paint = vPart < 1.5 ? vec3(0.09, 0.10, 0.11) : vec3(0.72, 0.73, 0.74);
         }
-        diffuseColor.rgb = certain ? paint : mix(paint, line, 0.8);
+        diffuseColor.rgb = certain ? paint : mix(paint, mix(line, vec3(1.0), 0.18), 0.88);
       `,
       emissive: /* glsl */ `
         totalEmissiveRadiance += vec3(1.0, 0.86, 0.62) * window * (front ? 0.2 : 1.0) * uNight * 1.3 * (certain ? 1.0 : 0.4);

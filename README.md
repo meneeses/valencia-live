@@ -4,15 +4,15 @@
 
 ![The model by day](docs/day.png)
 
-A 3D model of Valencia and its metropolitan area, in the browser, showing what is going on now: buses and trains on their lines, bikes per station, traffic, air, weather and parking, lit by the real position of the sun. It reaches from Sagunto in the north to the Albufera in the south, and inland to Torrent, Paterna and Bétera. Every data source has a plug you can pull, to watch the breaker open, the fallback take over and the page say how old its data is.
+A 3D model of Valencia and its metropolitan area, in the browser, showing what is going on now: buses and trains on their lines, bikes per station, traffic, air, weather and parking, lit by the real position of the sun. It reaches from Sagunto in the north to the Albufera in the south, and inland to Torrent, Paterna and Bétera. Search any street, shop, stop or line, or tap the map, and it says what is around: the next trains, the nearest bikes, the air. Every data source has a plug you can pull, to watch the breaker open, the fallback take over and the page say how old its data is.
 
 | By night | Following a train |
 | --- | --- |
 | ![Night](docs/night.png) | ![A live commuter train](docs/train.png) |
-| **The whole region** | **With three plugs pulled** |
-| ![Region](docs/region.png) | ![Trains fall back to the timetable](docs/unplugged.png) |
-| **Sagunto and its castle** | **Catarroja, Massanassa and the dry bed between them** |
-| ![Sagunto](docs/sagunto.png) | ![Catarroja](docs/catarroja.png) |
+| **A place, and what is around it** | **With three plugs pulled** |
+| ![Search](docs/search.png) | ![Trains fall back to the timetable](docs/unplugged.png) |
+| **The whole region** | **Catarroja, Massanassa and the dry bed between them** |
+| ![Region](docs/region.png) | ![Catarroja](docs/catarroja.png) |
 
 ## Run it
 
@@ -40,9 +40,18 @@ npm run build        # static files in dist/, plus the function in api/
 | City buses | EMT, every bus that reports its position | Live. Usually some 25 buses, a small part of the fleet: the page says how many report |
 | Cercanías | Renfe's live map, else its open GTFS-Realtime feed, else the timetable | Live with delay, live without delay, or timetable |
 | Long distance | Renfe's live map | Live |
-| Metro and tram | Metrovalencia's official timetable | Timetable, always: see-through models, never called live |
+| Metro and tram | Metrovalencia's official timetable | Timetable, always: plain in the colour of the line, never called live |
 
 A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 25 seconds at most and never past the next stop, then it waits. After four minutes of silence it goes away. The published timetables end (metro: 30 June 2027, trains: 21 January 2027 in the files bundled here); after that day the source fails with that reason instead of inventing trains. `npm run transit:fetch && npm run transit:build` renews them.
+
+## Finding your way
+
+- **Search** (or press `/`) knows 15,600 streets, 12,300 shops, schools, museums and other places by name or by kind, every station and stop, the lines and each vehicle on them, in Valencian, Spanish or English, with or without accents.
+- **A place** shows the next departures if it is a station, and what is around it: bikes, parking, air, traffic, stops, with the distance.
+- **Tap** any spot on the map for the same, or use "near me".
+- **Follow** a bus or a train from above, or ride along just behind it.
+- **Share** copies a link that opens on the same view and the same place.
+- **Play** runs the light of a whole day.
 
 ## How it works
 
@@ -94,13 +103,19 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 
 **The ground follows the hills.** Streets, town ground and fields are cut along the folds of the relief (`src/scene/drape.ts`) and laid on it, and lines, stations, vehicles and the camera take their height from the same function. The relief fades to height zero where a hill ends.
 
+**The search never leaves the browser.** The index of streets and places is one file, made from the same map tiles (`npm run places:build`), and downloaded, some 350 KB, when the search box is first touched. What you type, and where you are if you press "near me", is sent to nobody. A shared link holds the view and the place that you picked. It never marks where you are, but if the map is showing that area, so does the link.
+
+**Nothing may flicker.** Windows, tiles and stripes are smaller than a pixel from far away. The shader computes how much of each pixel they cover instead of taking a sample, the shadow map only moves by whole texels, and new blocks fade in over the simple ones before those go. Measured over the same slow camera moves, 57 to 78 percent less of the picture jumps than before.
+
+**Detail goes where the camera is.** Trees have three levels and cars two, by distance. Buildings are fully solid except while they fade in or stand before a followed vehicle, because a surface that may have holes keeps the graphics card from skipping what lies behind it. Values that are the same all over a triangle are taken from its first corner (`WEBGL_provoking_vertex`): with the default, Direct3D needs an extra stage, which cost up to a quarter of a frame.
+
 **Following keeps the vehicle in sight.** The camera settles behind it at a distance that depends on its length, and buildings and trees in between are not drawn inside a cone around it. Zooming and turning still work.
 
 **Facades are drawn, not downloaded.** Windows, shutters, balconies, shops and roof tiles come from the shader, laid out along the outline of each building. That is why a town of 100,000 buildings fits in 3 MB, and why no facade is the real one.
 
 ## Tests
 
-Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), an ended timetable, the search for places, tracks, the proxy, the relief under the streets, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
+Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), an ended timetable, the search (accents, typos, kinds, lines), what is around a place, shared links, tracks, the proxy, the relief under the streets, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
 
 ## Limits
 
@@ -131,6 +146,6 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 | Hills | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM, EU-DEM, IGN) | Open, with attribution |
 | Air and weather, stand-in | [Open-Meteo](https://open-meteo.com), CAMS | CC BY 4.0, free for non-commercial use |
 
-`public/region/`, `public/transit/`, `src/data/tracks.json` and `src/data/network.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
+`public/region/`, `public/places.json`, `public/transit/`, `src/data/tracks.json` and `src/data/network.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
 
 The code is MIT. Made by [João Meneses](https://devmeneses.com) ([GitHub](https://github.com/meneeses)).

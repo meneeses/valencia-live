@@ -5,26 +5,35 @@ import { BEFORE_THE_GROUND, litMaterial, NOISE } from './materials.ts';
 const BROADLEAF = 0;
 const PALM = 1;
 const CONIFER = 2;
+/** A broadleaf next to the camera, with a crown of many more facets. */
+const ROUND = 3;
+/** A broadleaf far away, where it is a few pixels and one clump of leaves will do. */
+const CLUMP = 4;
+const ROUND_METRES = 240;
+const CLUMP_METRES = 850;
+/** How far the camera goes before the trees around it are looked at again. */
+const AGAIN_METRES = 80;
 /** Height classes of the municipal inventory: under 4 m, 4-8, 8-12 and over 12. */
 const HEIGHTS = [5, 7.5, 11, 15];
 const MOST = 26_000;
 
 /**
  * One in eight of the city's real street and park trees, where they really stand. All chunks
- * share three instanced meshes, so that trees cost three draw calls however many there are.
+ * share five instanced meshes, so that trees cost five draw calls however many there are.
  */
 export class Trees {
   readonly group = new Group();
   readonly #meshes: InstancedMesh[];
   readonly #chunks = new Map<string, Float32Array>();
   readonly #keepOneIn: number;
-  #near: BufferGeometry | null = null;
-  #far: BufferGeometry | null = null;
+  #simple = false;
+  #eye = { x: Infinity, z: Infinity };
 
   constructor(lite: boolean) {
     this.#keepOneIn = lite ? 2 : 1;
-    this.#meshes = [BROADLEAF, PALM, CONIFER].map((kind) => {
-      const mesh = new InstancedMesh(shapes[kind]!(), treeMaterial(kind), kind === BROADLEAF ? MOST : MOST / 4);
+    const materials = [BROADLEAF, PALM, CONIFER].map(treeMaterial);
+    this.#meshes = [BROADLEAF, PALM, CONIFER, ROUND, CLUMP].map((kind) => {
+      const mesh = new InstancedMesh(shapes[kind]!(), materials[kind % ROUND]!, kind === ROUND ? 700 : kind === CLUMP ? MOST : MOST / 4);
       mesh.count = 0;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.renderOrder = BEFORE_THE_GROUND;
@@ -44,12 +53,17 @@ export class Trees {
     if (this.#chunks.delete(key)) this.#plant();
   }
 
-  /** From high up a tree is a few pixels, and one clump of leaves will do. */
+  /** From high up every tree is far away. */
   simplify(far: boolean): void {
-    const broadleaf = this.#meshes[BROADLEAF]!;
-    this.#far ??= clump();
-    this.#near ??= broadleaf.geometry;
-    broadleaf.geometry = far ? this.#far : this.#near;
+    if (this.#simple === far) return;
+    this.#simple = far;
+    this.#plant();
+  }
+
+  tick(eye: { x: number; z: number }): void {
+    if (Math.hypot(eye.x - this.#eye.x, eye.z - this.#eye.z) < AGAIN_METRES) return;
+    this.#eye = { x: eye.x, z: eye.z };
+    this.#plant();
   }
 
   #plant(): void {
@@ -60,7 +74,12 @@ export class Trees {
         if (serial % this.#keepOneIn) continue;
         const code = trees[i + 2]!;
         const kind = code >> 2;
-        const mesh = this.#meshes[kind]!;
+        let mesh = this.#meshes[kind]!;
+        if (kind === BROADLEAF) {
+          const away = this.#simple ? Infinity : Math.hypot(trees[i]! - this.#eye.x, trees[i + 1]! - this.#eye.z);
+          const best = this.#meshes[away < ROUND_METRES ? ROUND : away < CLUMP_METRES ? BROADLEAF : CLUMP]!;
+          mesh = best.count < best.instanceMatrix.count ? best : this.#meshes[CLUMP]!;
+        }
         if (mesh.count >= mesh.instanceMatrix.count) continue;
         const height = HEIGHTS[code & 3]! * (0.86 + 0.28 * ((serial * 0.618) % 1));
         const spread = kind === BROADLEAF ? height * 0.46 : kind === PALM ? height * 0.36 + 1.6 : height * 0.26;
@@ -130,18 +149,20 @@ const rounded = (geometry: BufferGeometry, middle = 0.52): BufferGeometry => {
   return geometry.setAttribute('normal', new BufferAttribute(normals, 3));
 };
 
-const clump = (): BufferGeometry => rounded(bare(new IcosahedronGeometry(1, 0).scale(0.82, 0.34, 0.82).translate(0, 0.6, 0)));
+/** A trunk and three clumps of leaves of different size: no two sides look the same. */
+const broadleaf = (facets: number): BufferGeometry =>
+  rounded(mergeGeometries([
+    bare(new CylinderGeometry(0.05, 0.08, 0.4, 5, 1, true).translate(0, 0.18, 0)),
+    bare(new IcosahedronGeometry(1, facets).scale(0.76, 0.30, 0.76).translate(0.1, 0.62, 0.05)),
+    bare(new IcosahedronGeometry(1, facets).scale(0.55, 0.23, 0.55).rotateY(1).translate(-0.42, 0.52, 0.22)),
+    bare(new IcosahedronGeometry(1, facets).scale(0.48, 0.22, 0.48).rotateY(2).translate(0.12, 0.78, -0.3)),
+  ]));
 
 /** Unit shapes: one metre tall and one metre in radius, scaled per tree. */
 const shapes: Record<number, () => BufferGeometry> = {
-  /** A trunk and three clumps of leaves of different size: no two sides look the same. */
-  [BROADLEAF]: () =>
-    rounded(mergeGeometries([
-      bare(new CylinderGeometry(0.05, 0.08, 0.4, 5, 1, true).translate(0, 0.18, 0)),
-      bare(new IcosahedronGeometry(1, 1).scale(0.76, 0.30, 0.76).translate(0.1, 0.62, 0.05)),
-      bare(new IcosahedronGeometry(1, 0).scale(0.55, 0.23, 0.55).rotateY(1).translate(-0.42, 0.52, 0.22)),
-      bare(new IcosahedronGeometry(1, 0).scale(0.48, 0.22, 0.48).rotateY(2).translate(0.12, 0.78, -0.3)),
-    ])),
+  [BROADLEAF]: () => broadleaf(0),
+  [ROUND]: () => broadleaf(1),
+  [CLUMP]: () => rounded(bare(new IcosahedronGeometry(1, 0).scale(0.82, 0.34, 0.82).translate(0, 0.6, 0))),
   [CONIFER]: () =>
     rounded(mergeGeometries([0, 1, 2].map((i) => bare(new ConeGeometry(1 - i * 0.27, 0.46, 7, 1, true).rotateY(i).translate(0, 0.32 + i * 0.23, 0)))), 0.1),
   /** A slim trunk and eleven fronds, each bent once so that it arches. */

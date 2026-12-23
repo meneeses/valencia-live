@@ -111,9 +111,17 @@ export function nextOnRun({ keys, trackId }: Run, network: Network, now: number)
 
 const SAME_STATION_METRES = 1_500;
 
+/** One place to get on, with the name that the timetable uses for it. */
+export interface Station {
+  name: string;
+  stop: string;
+  x: number;
+  z: number;
+}
+
 /** Every railway, metro and tram stop once, with its place on the map. Bus stops are too many to be useful. */
-export function stationsOf({ tracks, lines }: Network): { name: string; x: number; z: number }[] {
-  const stations = new Map<string, { name: string; x: number; z: number }>();
+export function stationsOf({ tracks, lines }: Network): Station[] {
+  const stations = new Map<string, Station>();
   for (const track of Object.values(tracks)) {
     const mode = lines[track.line]?.mode;
     if (!mode || mode === 'bus') continue;
@@ -122,8 +130,51 @@ export function stationsOf({ tracks, lines }: Network): { name: string; x: numbe
       const other = stations.get(stop);
       // A street and a town can share a name: "Sagunt" is a tram stop in the city as well.
       const name = other && Math.hypot(other.x - x, other.z - z) > SAME_STATION_METRES ? `${stop} (${mode === 'metro' || mode === 'tram' ? 'Metrovalencia' : 'Renfe'})` : stop;
-      if (!stations.has(name)) stations.set(name, { name, x, z });
+      if (!stations.has(name)) stations.set(name, { name, stop, x, z });
     }
   }
   return [...stations.values()];
+}
+
+export interface Departure {
+  line: string;
+  color: string;
+  mode: TransitMode;
+  destination: string;
+  at: number;
+}
+
+/** What leaves a station next, by the timetable. Trains that end there are not departures. */
+export function departuresFrom(timetable: Timetable, network: Network, station: Pick<Station, 'stop' | 'x' | 'z'>, now: number, windowMs = 2 * 3_600_000): Departure[] {
+  if (!isPublished(timetable, now)) return [];
+  const stopsHere = new Map<string, Set<number>>();
+  for (const [id, track] of Object.entries(network.tracks)) {
+    const here = track.stops.flatMap(([, stop, at], i) => {
+      if (stop !== station.stop) return [];
+      const { x, z } = pointOn(track, at);
+      return Math.hypot(x - station.x, z - station.z) < SAME_STATION_METRES ? [i] : [];
+    });
+    if (here.length) stopsHere.set(id, new Set(here));
+  }
+  const found = new Map<string, Departure>();
+  for (const daysBack of [1, 0]) {
+    const { key, start: dayStart } = serviceDay(now, daysBack);
+    for (const service of timetable.days[key] ?? []) {
+      for (const [patternIndex, start] of timetable.services[service]!) {
+        const pattern = timetable.patterns[patternIndex]!;
+        const here = stopsHere.get(pattern.track);
+        const track = network.tracks[pattern.track];
+        const line = track && network.lines[track.line];
+        if (!here || !line) continue;
+        pattern.stops.forEach((stop, i) => {
+          if (!here.has(stop) || i === pattern.stops.length - 1) return;
+          const at = dayStart + (start + pattern.times[i * 2 + 1]!) * 1000;
+          if (at < now || at > now + windowMs) return;
+          const destination = pattern.headsign || track.stops[pattern.stops.at(-1)!]![1];
+          found.set(`${line.name} ${destination} ${at}`, { line: line.name, color: line.color, mode: line.mode, destination, at });
+        });
+      }
+    }
+  }
+  return [...found.values()].sort((a, b) => a.at - b.at);
 }

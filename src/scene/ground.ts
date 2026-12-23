@@ -53,8 +53,8 @@ const LAND_COLOR = /* glsl */ `
     ground = vKind == TOWN ? paving : vKind == INDUSTRY ? vec3(0.70, 0.67, 0.61) : vec3(0.66, 0.65, 0.62);
     ground *= 0.97 + 0.05 * slab * (1.0 - smoothstep(6.0, 30.0, pixel));
   } else if (vKind == PARK || vKind == WILD) {
-    float clump = soft(p / 9.0) * 0.35 + soft(p / 31.0 + 0.4) * 0.65;
-    float blades = soft(p / 0.7) * (1.0 - smoothstep(0.15, 0.7, pixel));
+    float clump = pixel < 18.0 ? (pixel < 3.0 ? mix(soft(p / 9.0), 0.5, smoothstep(1.5, 3.0, pixel)) : 0.5) * 0.35 + soft(p / 31.0 + 0.4) * 0.65 : 0.5;
+    float blades = pixel < 0.7 ? soft(p / 0.7) * (1.0 - smoothstep(0.15, 0.7, pixel)) : 0.0;
     float seen = 1.0 - smoothstep(4.0, 18.0, pixel);
     ground = vKind == PARK ? vec3(0.34, 0.55, 0.22) : vec3(0.42, 0.48, 0.24);
     ground *= mix(1.0, 0.70 + 0.55 * clump, seen) * (0.94 + 0.12 * blades);
