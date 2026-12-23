@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { heightAt } from '../hills.ts';
+import { heightAt } from '../drape.ts';
 import type { HeightGrid } from '../region-model.ts';
 import { beam, block, surface, tower, type Builder } from './shapes.ts';
 

@@ -36,6 +36,7 @@ const landmarkMaterial = () =>
     'landmark',
     { color: '#ffffff', side: 2 },
     {
+      givesWay: true,
       vertexHead: 'attribute vec4 paint; attribute vec3 lamp; varying vec3 vPaint; varying vec3 vLamp; flat varying float vPattern;',
       vertex: 'vPaint = paint.rgb; vPattern = paint.a; vLamp = lamp;',
       fragmentHead: 'varying vec3 vPaint; varying vec3 vLamp; flat varying float vPattern;',

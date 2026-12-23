@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, Mesh, type Material } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, type Material, type MeshLambertMaterialParameters } from 'three';
 import { GROUND_LAYERS, ROAD_KINDS } from './format.ts';
-import { groundMaterial, uniforms } from './materials.ts';
-import { METRES_PER_UNIT, type Piece, type Roads, type Surface } from './region-model.ts';
+import { groundMaterial, ON_SLOPES, uniforms } from './materials.ts';
+import { METRES_PER_UNIT, type OnSlopes, type Piece, type Roads, type Surface } from './region-model.ts';
 import { waterMaterial } from './water.ts';
 
 /** GLSL constants, so that the shaders say PARK instead of 6.0. */
@@ -57,6 +57,15 @@ const LAND_COLOR = /* glsl */ `
     float seen = 1.0 - smoothstep(4.0, 18.0, pixel);
     ground = vKind == PARK ? vec3(0.40, 0.62, 0.27) : vec3(0.42, 0.48, 0.24);
     ground *= mix(1.0, 0.70 + 0.55 * clump, seen);
+  } else if (vKind == DRY) {
+    // The bed of a rambla: pale gravel, braided by the last flood, with reeds where some damp is left.
+    float bend = sin(p.x / 47.0 + 1.6 * sin(p.y / 83.0)) + sin(p.y / 39.0 + 1.4 * sin(p.x / 71.0));
+    float braid = smoothstep(0.1, 1.1, abs(bend));
+    float seen = 1.0 - smoothstep(3.0, 14.0, pixel);
+    float stones = hash(floor(p / 1.6)) * 0.6 + hash(floor(p / 5.0)) * 0.4;
+    ground = mix(vec3(0.74, 0.69, 0.58), vec3(0.63, 0.57, 0.45), braid) * mix(1.0, 0.88 + 0.22 * stones, seen);
+    float reeds = step(0.62, hash(floor(p / 7.0)) * 0.55 + hash(floor(p / 23.0 + 0.5)) * 0.45) * braid;
+    ground = mix(ground, mix(vec3(0.42, 0.46, 0.24), vec3(0.53, 0.52, 0.30), hash(floor(p / 3.0))), mix(0.30 * braid, reeds * 0.85, seen));
   } else if (vKind == SAND) {
     ground = vec3(0.90, 0.79, 0.56) * (0.97 + 0.06 * hash(floor(p / 3.0)) * (1.0 - smoothstep(1.0, 5.0, pixel)));
   } else if (vKind == PITCH) {
@@ -70,9 +79,37 @@ const LAND_COLOR = /* glsl */ `
     ground *= mix(1.0, 0.78 + 0.34 * furrow, 1.0 - smoothstep(0.25, 1.1, pixel));
     float near = 1.0 - smoothstep(14.0, 60.0, pixel);
     ground = mix(vec3(0.52, 0.55, 0.30), ground, near);
+    #ifdef ON_SLOPES
+      ground = scrub(p, pixel, ground);
+    #endif
     ground = mix(ground, paving, built);
   }
+  #ifdef ON_SLOPES
+    if (vKind == WILD) ground = scrub(p, pixel, ground);
+  #endif
   diffuseColor.rgb = ground;
+`;
+
+/** What grows on the hills: pines, scrub between them, bare rock where it is steep. */
+const SCRUB = /* glsl */ `
+  #define ON_SLOPES
+  varying float vUp;
+  vec3 scrub(vec2 p, float pixel, vec3 below) {
+    float broad = 0.5 + 0.25 * sin(p.x / 61.0 + 2.0 * sin(p.y / 97.0)) + 0.25 * sin(p.y / 53.0 + 2.0 * sin(p.x / 89.0));
+    vec2 grove = p / 9.0;
+    vec2 at = fract(grove) - 0.5 + 0.35 * (vec2(hash(floor(grove)), hash(floor(grove) + 7.0)) - 0.5);
+    float bush = hash(floor(grove) + 3.0);
+    float seen = 1.0 - smoothstep(2.0, 12.0, pixel);
+    vec3 low = mix(vec3(0.47, 0.49, 0.27), vec3(0.58, 0.53, 0.34), broad);
+    vec3 pine = vec3(0.25, 0.35, 0.17) * (0.8 + 0.4 * bush);
+    float share = mix(0.30, 0.62, broad);
+    float tree = step(1.0 - share, bush) * (1.0 - smoothstep(0.34, 0.48, length(at)));
+    vec3 slope = mix(low, pine, mix(share * 0.6, tree, seen));
+    vec3 rock = vec3(0.68, 0.58, 0.46) * (0.90 + 0.16 * hash(floor(p / 5.0)));
+    slope = mix(slope, rock, smoothstep(0.90, 0.76, vUp) * 0.8);
+    // Fields end where the hill begins, along an uneven line instead of the edge of the grid.
+    return mix(below, slope, smoothstep(3.0, 14.0, vWorld.y + 6.0 * (broad - 0.5)));
+  }
 `;
 
 const LAND_GLOW = /* glsl */ `
@@ -96,18 +133,26 @@ export function riceIn(month: number): { water: number; color: [number, number, 
   return { water: 0, color: [0.72, 0.60, 0.26] };
 }
 
-let land: Material | null = null;
-function landMaterial(): Material {
+const lands = new Map<string, Material>();
+function landMaterial(name: string, slopes: boolean, parameters: MeshLambertMaterialParameters = {}): Material {
+  const known = lands.get(name);
+  if (known) return known;
   const { water, color } = riceIn(new Date().getMonth() + 1);
-  return (land ??= groundMaterial('land', '#ffffff', {
+  const material = groundMaterial(name, '#ffffff', {
     uniforms: { uHorizon: uniforms.horizon, uZenith: uniforms.zenith, uRiceWater: { value: water }, uRice: { value: color } },
-    vertexHead: 'attribute float kind; flat varying float vKind;',
-    vertex: 'vKind = kind;',
-    fragmentHead: `${defines([...GROUND_LAYERS, 'land'])}\nuniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uRice; uniform float uRiceWater; flat varying float vKind; float vShine = 0.0;`,
+    vertexHead: `attribute float kind; flat varying float vKind; ${slopes ? 'varying float vUp;' : ''}`,
+    vertex: `vKind = kind; ${slopes ? 'vUp = normalize(normal).y;' : ''}`,
+    fragmentHead: `${defines([...GROUND_LAYERS, 'land'])}\nuniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uRice; uniform float uRiceWater; flat varying float vKind; float vShine = 0.0;\n${slopes ? SCRUB : ''}`,
     color: LAND_COLOR,
     emissive: LAND_GLOW,
-  }));
+  }, parameters);
+  lands.set(name, material);
+  return material;
 }
+
+/** The surface of the hills themselves (`solid`), or fields and towns laid over them. */
+export const landOnSlopes = (solid: boolean): Material =>
+  solid ? landMaterial('hills', true, { flatShading: false, depthWrite: true }) : landMaterial('land-slopes', true, ON_SLOPES);
 
 const ROAD_COLOR = /* glsl */ `
   float kind = vStrip.x;
@@ -139,9 +184,8 @@ const ROAD_COLOR = /* glsl */ `
   diffuseColor.rgb = surface;
 `;
 
-let roads: Material | null = null;
-const roadMaterial = (): Material =>
-  (roads ??= groundMaterial('road', '#ffffff', {
+const createRoadMaterial = (name: string, parameters: MeshLambertMaterialParameters = {}): Material =>
+  groundMaterial(name, '#ffffff', {
     vertexHead: 'attribute vec3 strip; varying vec3 vStrip;',
     vertex: 'vStrip = strip;',
     fragmentHead: `${defines(ROAD_KINDS)}\nvarying vec3 vStrip;`,
@@ -158,7 +202,9 @@ const roadMaterial = (): Material =>
         totalEmissiveRadiance += vec3(1.0, 0.50, 0.17) * uNight * (kind <= TERTIARY ? 0.46 : 0.30) * pool;
       }
     `,
-  }));
+  }, parameters);
+const roads = createRoadMaterial('road');
+const roadsOnSlopes = createRoadMaterial('road-slopes', ON_SLOPES);
 
 function flatMesh(geometry: BufferGeometry, material: Material, order: number): Mesh {
   geometry.computeBoundingSphere();
@@ -188,8 +234,19 @@ function roadGeometry({ positions, strip, indices }: Roads): BufferGeometry {
  * paper on a model base, and each piece paints over the simpler one below it.
  */
 export function createGround(piece: Piece, order: number): Mesh[] {
-  const meshes = [flatMesh(surfaceGeometry(piece.land), landMaterial(), order)];
+  const meshes = [flatMesh(surfaceGeometry(piece.land), landMaterial('land', false), order)];
   if (piece.water.indices.length) meshes.push(flatMesh(surfaceGeometry(piece.water), waterMaterial(), order + 1));
-  if (piece.roads.indices.length) meshes.push(flatMesh(roadGeometry(piece.roads), roadMaterial(), order + 2));
+  if (piece.roads.indices.length) meshes.push(flatMesh(roadGeometry(piece.roads), roads, order + 2));
+  return meshes;
+}
+
+/** The part of a piece that lies on the hills. Goes on top of them, after they are drawn. */
+export function createGroundOnSlopes({ land, water, roads }: OnSlopes, order: number): Mesh[] {
+  const meshes: Mesh[] = [];
+  const add = (geometry: BufferGeometry, normals: Float32Array, material: Material, place: number) =>
+    meshes.push(flatMesh(geometry.setAttribute('normal', new BufferAttribute(normals, 3)), material, order + place));
+  if (land) add(surfaceGeometry(land), land.normals, landOnSlopes(false), 0);
+  if (water) add(surfaceGeometry(water), water.normals, waterMaterial(), 1);
+  if (roads) add(roadGeometry(roads), roads.normals, roadsOnSlopes, 2);
   return meshes;
 }

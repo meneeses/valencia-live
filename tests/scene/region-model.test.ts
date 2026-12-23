@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import network from '../../src/data/network.json';
 import { GROUND_LAYERS } from '../../src/scene/format.ts';
+import { project } from '../../src/domain/projection.ts';
 import { parseBase, parseChunk, pushRibbon, type BaseModel, type ChunkModel } from '../../src/scene/region-model.ts';
 
 const unpack = (name: string) => {
@@ -17,7 +18,7 @@ describe('the region files', () => {
   let centre: ChunkModel;
   beforeAll(() => {
     base = parseBase(unpack('base'));
-    centre = parseChunk(unpack('-1_0'), base.chunkMetres);
+    centre = parseChunk(unpack('-1_0'), base.chunkMetres, base.hills.near);
   });
 
   it('cover the area from Sagunt to the Albufera', () => {
@@ -34,6 +35,30 @@ describe('the region files', () => {
     const at = (x: number, z: number) => values[Math.round((z - minZ) / step) * columns + Math.round((x - minX) / step)]!;
     expect(at(7_520, -23_160)).toBeGreaterThan(50);
     expect(at(-800, -900)).toBe(0);
+  });
+
+  it('draw the ramblas dry and keep the water where it is permanent', () => {
+    const covered = (kinds: string[]) => (x: number, z: number) => {
+      const { positions, indices, kinds: kindOf } = base.land;
+      for (let t = 0; t < indices.length; t += 3) {
+        if (!kinds.includes(GROUND_LAYERS[kindOf[indices[t]!]!]!)) continue;
+        const [ax, az, bx, bz, cx, cz] = [0, 1, 2].flatMap((k) => [positions[indices[t + k]! * 3]! / 2, positions[indices[t + k]! * 3 + 2]! / 2]) as [number, number, number, number, number, number];
+        const side = (px: number, pz: number, qx: number, qz: number) => Math.sign((qx - px) * (z - pz) - (qz - pz) * (x - px));
+        const sides = [side(ax, az, bx, bz), side(bx, bz, cx, cz), side(cx, cz, ax, az)];
+        if (sides.every((s) => s >= 0) || sides.every((s) => s <= 0)) return true;
+      }
+      return false;
+    };
+    const isDry = covered(['dry']);
+    expect(GROUND_LAYERS).toContain('dry');
+    // From the middle of the bed on the map, within a few metres.
+    const around = (lon: number, lat: number) => {
+      const [x, z] = project(lon, lat);
+      return [-60, -30, 0, 30, 60].some((dx) => [-60, -30, 0, 30, 60].some((dz) => isDry(x + dx, z + dz)));
+    };
+    expect(around(-0.4005, 39.4085)).toBe(true); // Rambla del Poio, between Massanassa and Catarroja
+    expect(around(-0.2774, 39.6831)).toBe(true); // Palancia at Sagunt
+    expect(around(-0.4017, 39.4433)).toBe(true); // new channel of the Turia
   });
 
   it('hold a dense centre with trees', () => {

@@ -12,6 +12,12 @@ export interface View {
   pitch: number;
 }
 
+/** Something that moves, and where from to look at it. */
+export interface Leader {
+  at: () => { x: number; z: number } | null;
+  view: Pick<View, 'distance' | 'from' | 'pitch'>;
+}
+
 interface Flight {
   start: View;
   end: View;
@@ -22,7 +28,10 @@ interface Flight {
 }
 
 /** The region with its edges out of sight: from Sagunto to the Albufera, from Betera to the sea. */
-const LIMITS = { minX: -15_500, maxX: 14_000, minZ: -26_500, maxZ: 20_500, near: 90, far: 46_000 };
+const LIMITS = { minX: -15_500, maxX: 14_000, minZ: -26_500, maxZ: 20_500, near: 45, far: 46_000 };
+/** How the camera comes closer to what it follows: three quarters of the way in half a second. */
+const APPROACH_PER_SECOND = 2.8;
+const APPROACH_SECONDS = 2.6;
 /** How far the visitor has to pull the map before it lets go of the vehicle it follows. */
 const LET_GO_METRES = 3;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
@@ -33,10 +42,15 @@ export class CameraRig {
   readonly #keys = new Set<string>();
   #flight: Flight | null = null;
   #onUserMove: () => void = () => {};
-  #leader: (() => { x: number; z: number } | null) | null = null;
+  #leader: Leader | null = null;
+  /** What is left of the way to the leader, and of the time to take its point of view. */
+  readonly #lag = new Vector3();
+  #approaching = 0;
+  readonly #groundAt: (x: number, z: number) => number;
   #onLetGo: () => void = () => {};
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, groundAt: (x: number, z: number) => number = () => 0) {
+    this.#groundAt = groundAt;
     const controls = new MapControls(this.camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.09;
@@ -46,6 +60,7 @@ export class CameraRig {
     controls.minPolarAngle = MathUtils.degToRad(8);
     controls.zoomToCursor = true;
     controls.addEventListener('start', () => {
+      this.#approaching = 0;
       this.stop();
       this.#onUserMove();
     });
@@ -53,7 +68,11 @@ export class CameraRig {
     canvas.addEventListener('keydown', this.#onKey);
     canvas.addEventListener('keyup', this.#onKey);
     canvas.addEventListener('blur', () => this.#keys.clear());
-    canvas.addEventListener('wheel', () => (this.stop(), this.#onUserMove()), { passive: true });
+    canvas.addEventListener('wheel', () => {
+      this.#approaching = 0;
+      this.stop();
+      this.#onUserMove();
+    }, { passive: true });
   }
 
   set onUserMove(listener: () => void) {
@@ -64,8 +83,19 @@ export class CameraRig {
    * Keeps the camera on something that moves. Turning and zooming still work; dragging the map
    * away, or anything that flies the camera elsewhere, ends it.
    */
-  follow(leader: (() => { x: number; z: number } | null) | null, onLetGo: () => void = () => {}): void {
+  follow(leader: Leader | null, onLetGo: () => void = () => {}, atOnce = false): void {
+    this.stop();
     this.#leader = leader;
+    const at = leader?.at();
+    if (leader && at) {
+      this.#lag.copy(this.controls.target).sub(new Vector3(at.x, this.#groundAt(at.x, at.z), at.z));
+      this.#approaching = APPROACH_SECONDS;
+      if (atOnce) {
+        this.#lag.set(0, 0, 0);
+        this.#approaching = 0;
+        this.view = { ...at, ...leader.view };
+      }
+    }
     this.#onLetGo = onLetGo;
     this.controls.zoomToCursor = leader === null;
   }
@@ -92,8 +122,9 @@ export class CameraRig {
     const pitch = MathUtils.degToRad(view.pitch);
     const from = MathUtils.degToRad(view.from);
     const flat = Math.cos(pitch) * view.distance;
-    this.controls.target.set(view.x, 0, view.z);
-    this.camera.position.set(view.x + Math.sin(from) * flat, Math.sin(pitch) * view.distance, view.z - Math.cos(from) * flat);
+    const ground = this.#groundAt(view.x, view.z);
+    this.controls.target.set(view.x, ground, view.z);
+    this.camera.position.set(view.x + Math.sin(from) * flat, ground + Math.sin(pitch) * view.distance, view.z - Math.cos(from) * flat);
     this.camera.lookAt(this.controls.target);
   }
 
@@ -155,23 +186,40 @@ export class CameraRig {
     this.controls.update(seconds);
     if (this.#leader) {
       if (target.distanceTo(before) > LET_GO_METRES) this.#letGo();
-      else this.#stayWithLeader(before);
+      else this.#stayWithLeader(seconds);
     }
     const bounded = new Vector3(
       MathUtils.clamp(target.x, LIMITS.minX, LIMITS.maxX),
       0,
       MathUtils.clamp(target.z, LIMITS.minZ, LIMITS.maxZ),
     );
+    // Over the hills it looks at the slope, not at the plain below it.
+    bounded.y = this.#groundAt(bounded.x, bounded.z);
     this.camera.position.add(bounded.clone().sub(target));
     target.copy(bounded);
   }
 
-  #stayWithLeader(before: Vector3): void {
-    const at = this.#leader?.();
+  #stayWithLeader(seconds: number): void {
+    const leader = this.#leader!;
+    const at = leader.at();
     if (!at) return this.#letGo();
-    const step = new Vector3(at.x, 0, at.z).sub(before);
-    this.camera.position.add(step);
-    this.controls.target.copy(before).add(step);
+    const left = Math.exp(-seconds * APPROACH_PER_SECOND);
+    this.#lag.multiplyScalar(left);
+    const now = this.view;
+    const [x, z] = [at.x + this.#lag.x, at.z + this.#lag.z];
+    if (this.#approaching <= 0) {
+      this.view = { ...now, x, z };
+      return;
+    }
+    this.#approaching -= seconds;
+    const turn = MathUtils.euclideanModulo(now.from - leader.view.from + 180, 360) - 180;
+    this.view = {
+      x,
+      z,
+      distance: leader.view.distance * (now.distance / leader.view.distance) ** left,
+      from: leader.view.from + turn * left,
+      pitch: MathUtils.lerp(leader.view.pitch, now.pitch, left),
+    };
   }
 
   readonly #onKey = (event: KeyboardEvent): void => {
@@ -180,6 +228,7 @@ export class CameraRig {
     if (event.type === 'keyup') this.#keys.delete(event.key);
     else {
       this.#keys.add(event.key);
+      this.#approaching = 0;
       this.stop();
       this.#onUserMove();
     }

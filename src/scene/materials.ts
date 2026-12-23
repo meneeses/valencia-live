@@ -1,11 +1,13 @@
 import {
   Color,
   DoubleSide,
+  FrontSide,
   MeshDepthMaterial,
   MeshLambertMaterial,
   ShaderMaterial,
   Vector2,
   Vector3,
+  Vector4,
   type IUniform,
   type MeshLambertMaterialParameters,
   type Texture,
@@ -30,6 +32,8 @@ export const uniforms = {
   zenith: { value: new Color() },
   horizon: { value: new Color() },
   glow: { value: new Color() },
+  /** The vehicle that the camera follows, and how wide to clear the view of it; 0 for not at all. */
+  subject: { value: new Vector4(0, 0, 0, 0) },
 };
 
 /** The palette of glazed Valencian tile. Data is the only thing allowed to be this saturated. */
@@ -64,6 +68,8 @@ export interface Patch {
   color?: string;
   /** Runs once `totalEmissiveRadiance` is set. */
   emissive?: string;
+  /** Turns see-through where it stands between the camera and the vehicle it follows. */
+  givesWay?: boolean;
 }
 
 /** A lit, shadowed Lambert surface with room for our own colour and glow. */
@@ -77,6 +83,7 @@ export function litMaterial(name: string, parameters: MeshLambertMaterialParamet
       uWind: uniforms.wind,
       uOcclusion: uniforms.occlusion,
       uOcclusionArea: uniforms.occlusionArea,
+      ...(patch.givesWay && { uSubject: uniforms.subject }),
       ...patch.uniforms,
     });
     const common = 'uniform float uTime; uniform float uNight; uniform float uLift; uniform vec2 uWind;';
@@ -87,8 +94,9 @@ export function litMaterial(name: string, parameters: MeshLambertMaterialParamet
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${common}\nuniform sampler2D uOcclusion; uniform vec4 uOcclusionArea;\n${WORLD_VARYING}\n${NOISE}\n${OCCLUSION}\n${patch.fragmentHead ?? ''}`,
+        `#include <common>\n${common}\nuniform sampler2D uOcclusion; uniform vec4 uOcclusionArea;\n${WORLD_VARYING}\n${NOISE}\n${OCCLUSION}\n${patch.givesWay ? 'uniform vec4 uSubject;' : ''}\n${patch.fragmentHead ?? ''}`,
       )
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${patch.givesWay ? GIVE_WAY : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${patch.color ?? ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${patch.emissive ?? ''}`);
   };
@@ -111,6 +119,18 @@ export function shadowMaterial(patch: Pick<Patch, 'vertexHead' | 'vertex'>): Mes
   return material;
 }
 
+const GIVE_WAY = /* glsl */ `
+  if (uSubject.w > 0.0) {
+    vec3 sight = cameraPosition - uSubject.xyz;
+    vec3 from = vWorld - uSubject.xyz;
+    float along = dot(from, sight) / dot(sight, sight);
+    // A cone with its tip in the camera, so the hole has the same size on screen at any depth.
+    float off = length(from - sight * along) / (uSubject.w * max(0.02, 1.0 - along));
+    float grain = mod(floor(gl_FragCoord.x), 2.0) + mod(floor(gl_FragCoord.y), 2.0) * 2.0;
+    if (along > 0.02 && along < 1.0 && off < 1.0 && (off < 0.8 || grain > 0.5)) discard;
+  }
+`;
+
 export const NOISE = /* glsl */ `
   float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -130,10 +150,14 @@ const OCCLUSION = /* glsl */ `
 `;
 const GROUND_OCCLUSION = 'diffuseColor.rgb *= 1.0 - 0.5 * builtAround(vWorld.xz);';
 
-export const groundMaterial = (name: string, color: string, patch: Patch = {}): MeshLambertMaterial =>
+/** For what is laid over the hills: smooth, and a hair closer to the eye than the slope below it. */
+export const ON_SLOPES: MeshLambertMaterialParameters = { flatShading: false, side: FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
+
+/** Painted in order and without a depth of its own. Only the hills, drawn before, can hide it. */
+export const groundMaterial = (name: string, color: string, patch: Patch = {}, parameters: MeshLambertMaterialParameters = {}): MeshLambertMaterial =>
   litMaterial(
     `ground-${name}`,
-    { color, depthWrite: false, depthTest: false, side: DoubleSide },
+    { color, depthWrite: false, side: DoubleSide, ...parameters },
     { ...patch, color: `${patch.color ?? ''}\n${GROUND_OCCLUSION}` },
   );
 

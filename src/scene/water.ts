@@ -11,9 +11,12 @@ let shared: ShaderMaterial | null = null;
 export function waterMaterial(): ShaderMaterial {
   return (shared ??= new ShaderMaterial({
     depthWrite: false,
-    depthTest: false,
     side: DoubleSide,
     fog: true,
+    // For the few ponds on the hills; it makes no difference to the rest.
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
     uniforms: {
       ...UniformsUtils.clone(UniformsLib.fog),
       uTime: uniforms.time,

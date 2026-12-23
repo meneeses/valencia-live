@@ -28,6 +28,8 @@ const CATCH_UP: Record<TransitMode, number> = { bus: 32, commuter: 75, longDista
 /** When the news puts it farther away than this, it is moved at once instead of driven. */
 const TOO_FAR = 1_600;
 
+type GroundAt = (x: number, z: number) => number;
+
 interface Shown {
   vehicle: Vehicle;
   /** Distance along its track, or null when it is not on any. */
@@ -35,6 +37,8 @@ interface Shown {
   trackId: string | null;
   x: number;
   z: number;
+  /** The ground under it. */
+  y: number;
   dx: number;
   dz: number;
   /** 1 or -1: some tracks are used both ways. */
@@ -56,8 +60,11 @@ export class Transit {
   #routeId: string | null = null;
   #hidden = { bus: false, rail: false };
 
-  constructor(network: Network) {
+  readonly #groundAt: GroundAt;
+
+  constructor(network: Network, groundAt: GroundAt) {
     this.#network = network;
+    this.#groundAt = groundAt;
     for (const mode of MODES) {
       const stock = STOCK[mode];
       const material = vehicleMaterial(mode);
@@ -75,8 +82,8 @@ export class Transit {
       this.#meshes.set(mode, { head: make(stock.head(), MOST[mode] * heads), middle: stock.middle && make(stock.middle(), MOST[mode] * middles) });
     }
     this.#dots = new Dots(420);
-    this.#lines = createLines(network, this.#scale);
-    this.#stations = createStations(network, this.#scale);
+    this.#lines = createLines(network, this.#scale, groundAt);
+    this.#stations = createStations(network, this.#scale, groundAt);
     this.group.add(this.#lines, this.#stations, this.#dots.points);
   }
 
@@ -86,7 +93,7 @@ export class Transit {
     for (const vehicle of vehicles) {
       const old = this.#shown.get(vehicle.id);
       if (old) old.vehicle = vehicle;
-      else this.#shown.set(vehicle.id, { vehicle, distance: null, trackId: null, x: 0, z: 0, dx: 0, dz: 1, sense: 1, visible: false });
+      else this.#shown.set(vehicle.id, { vehicle, distance: null, trackId: null, x: 0, y: 0, z: 0, dx: 0, dz: 1, sense: 1, visible: false });
     }
   }
 
@@ -96,17 +103,22 @@ export class Transit {
   }
 
   /** Where a vehicle is on screen right now, or null when it is not. */
-  positionOf(id: string): { x: number; z: number; dx: number; dz: number } | null {
+  positionOf(id: string): { x: number; y: number; z: number; dx: number; dz: number } | null {
     const shown = this.#shown.get(id);
     return shown?.visible ? shown : null;
   }
 
   /** Everything on screen, each with the vector from its middle to its front. */
-  *visible(): Generator<{ vehicle: Vehicle; x: number; z: number; toFront: [x: number, z: number] }> {
-    for (const { vehicle, visible, x, z, dx, dz } of this.#shown.values()) {
+  *visible(): Generator<{ vehicle: Vehicle; x: number; y: number; z: number; toFront: [x: number, z: number] }> {
+    for (const { vehicle, visible, x, y, z, dx, dz } of this.#shown.values()) {
       const half = (lengthOfStock(STOCK[vehicle.mode]) / 2) * this.#scale.value;
-      if (visible) yield { vehicle, x, z, toFront: [dx * half, dz * half] };
+      if (visible) yield { vehicle, x, y, z, toFront: [dx * half, dz * half] };
     }
+  }
+
+  /** Colour of a vehicle's line, and how long the vehicle is. */
+  describe(vehicle: Vehicle): { color: string; length: number } {
+    return { color: vehicle.mode === 'bus' ? '#c8102e' : this.#colorOf(vehicle.lineId), length: lengthOfStock(STOCK[vehicle.mode]) };
   }
 
   /** Draws the whole line of a selected vehicle on the ground. */
@@ -123,7 +135,7 @@ export class Transit {
     const track = trackId && this.#network.tracks[trackId];
     if (!track) return;
     const color = this.#colorOf(track.line);
-    this.#route = ribbons([{ points: track.points, color, offset: 0 }], this.#scale, 'route', 4.6);
+    this.#route = ribbons([{ points: track.points, color, offset: 0 }], this.#scale, 'route', 4.6, this.#groundAt);
     this.#route.renderOrder = -39;
     this.group.add(this.#route);
   }
@@ -172,7 +184,7 @@ export class Transit {
       if (!uncertain) shown.sense = 1;
     }
     const { x, z, dx, dz } = pointOn(track, shown.distance);
-    Object.assign(shown, { x, z, dx: dx * shown.sense, dz: dz * shown.sense, visible: true });
+    Object.assign(shown, { x, z, y: this.#groundAt(x, z), dx: dx * shown.sense, dz: dz * shown.sense, visible: true });
   }
 
   /** Off every known line: straight to the new position, because there is nothing better to follow. */
@@ -182,7 +194,8 @@ export class Transit {
     const first = shown.trackId !== null || shown.distance !== -1 || gap > TOO_FAR;
     const share = first ? 1 : 1 - Math.exp(-seconds / 2.2);
     if (!first && gap > 5) Object.assign(shown, { dx: gapX / gap, dz: gapZ / gap });
-    Object.assign(shown, { x: shown.x + gapX * share, z: shown.z + gapZ * share, distance: -1, trackId: null, visible: true });
+    const [nextX, nextZ] = [shown.x + gapX * share, shown.z + gapZ * share];
+    Object.assign(shown, { x: nextX, y: this.#groundAt(nextX, nextZ), z: nextZ, distance: -1, trackId: null, visible: true });
   }
 
   #draw(cameraDistance: number): void {
@@ -207,7 +220,7 @@ export class Transit {
         front -= car.length + gap;
         if (mesh.count < mesh.instanceMatrix.count) this.#place(mesh, shown, track, offset, scale, i === cars.length - 1 && cars.length > 1, color, live);
       });
-      this.#dots.add(shown.x, shown.z, color, live, 5.5 * scale);
+      this.#dots.add(shown.x, shown.z, color, live, shown.y + 5.5 * scale);
     }
     this.#dots.finish();
     for (const { head, middle } of this.#meshes.values()) {
@@ -240,7 +253,7 @@ export class Transit {
     z += dx * aside;
     const turn = backwards ? -scale : scale;
     const index = mesh.count++;
-    mesh.instanceMatrix.array.set([dz * turn, 0, -dx * turn, 0, 0, scale, 0, 0, dx * turn, 0, dz * turn, 0, x, 0.2, z, 1], index * 16);
+    mesh.instanceMatrix.array.set([dz * turn, 0, -dx * turn, 0, 0, scale, 0, 0, dx * turn, 0, dz * turn, 0, x, this.#groundAt(x, z) + 0.2, z, 1], index * 16);
     (mesh.geometry.getAttribute('livery') as InstancedBufferAttribute).setXYZW(index, color.r, color.g, color.b, live ? 1 : 0);
   }
 }
@@ -321,7 +334,7 @@ interface Ribbon {
   offset: number;
 }
 
-function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: number): Mesh {
+function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: number, groundAt: GroundAt): Mesh {
   const positions: number[] = [];
   const across: number[] = [];
   const tint: number[] = [];
@@ -329,10 +342,10 @@ function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: n
   for (const { points, color, offset } of list) {
     const { r, g, b } = new Color(color);
     pushRibbon(
-      points,
+      withHills(points, groundAt),
       0,
       (x, z, side, nx, nz) => {
-        positions.push(x, 0, z);
+        positions.push(x, groundAt(x, z), z);
         across.push(nx * (side * 0.5 - offset), nz * (side * 0.5 - offset), side);
         tint.push(r, g, b);
       },
@@ -345,10 +358,13 @@ function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: n
     .setAttribute('across', new BufferAttribute(Float32Array.from(across), 3))
     .setAttribute('tint', new BufferAttribute(Float32Array.from(tint), 3))
     .setIndex(indices);
-  const material = groundMaterial(`line-${name}`, '#ffffff', {
+  const material = groundMaterial(
+    `line-${name}`,
+    '#ffffff',
+    {
     uniforms: { uScale: scale },
     vertexHead: 'attribute vec3 across; attribute vec3 tint; varying vec3 vTint; varying float vSide; uniform float uScale;',
-    vertex: `transformed.xz += across.xy * ${width.toFixed(1)} * max(0.35, uScale); vTint = tint; vSide = across.z;`,
+    vertex: `transformed.xz += across.xy * ${width.toFixed(1)} * ${name === 'route' ? 'mix(0.4, 1.0, smoothstep(1.0, 1.6, uScale)) * uScale' : 'max(0.35, uScale)'}; vTint = tint; vSide = across.z;`,
     fragmentHead: 'varying vec3 vTint; varying float vSide; uniform float uScale;',
     color: /* glsl */ `
       float edge = smoothstep(${name === 'route' ? '0.62, 0.72' : '0.86, 0.98'}, abs(vSide));
@@ -357,7 +373,10 @@ function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: n
       diffuseColor.a = ${name === 'route' ? '0.92' : 'mix(0.0, 0.85, smoothstep(1.0, 2.2, uScale))'};
     `,
     emissive: 'totalEmissiveRadiance += vTint * (0.10 + 0.55 * uNight);',
-  });
+    },
+    // A wide ribbon on a slope has one side in the ground, so it wins by a little more than usual.
+    { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -600 },
+  );
   // Blended, yet drawn with the opaque ground, so that buildings cover it.
   material.blending = CustomBlending;
   const mesh = new Mesh(geometry, material);
@@ -366,8 +385,19 @@ function ribbons(list: Ribbon[], scale: IUniform<number>, name: string, width: n
   return mesh;
 }
 
+/** Points close enough together to follow the relief where there is any. */
+function withHills(points: readonly number[], groundAt: GroundAt): number[] {
+  const out = [points[0]!, points[1]!];
+  for (let i = 2; i < points.length; i += 2) {
+    const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
+    const steps = groundAt(ax, az) || groundAt(bx, bz) || groundAt((ax + bx) / 2, (az + bz) / 2) ? Math.ceil(Math.hypot(bx - ax, bz - az) / 25) : 1;
+    for (let k = 1; k <= steps; k++) out.push(ax + ((bx - ax) * k) / steps, az + ((bz - az) * k) / steps);
+  }
+  return out;
+}
+
 /** The longest run of every railway line, in its official colour. */
-function createLines(network: Network, scale: IUniform<number>): Mesh {
+function createLines(network: Network, scale: IUniform<number>, groundAt: GroundAt): Mesh {
   const longest = new Map<string, Track>();
   for (const track of Object.values(network.tracks)) {
     if (network.lines[track.line]?.mode === 'bus') continue;
@@ -383,11 +413,11 @@ function createLines(network: Network, scale: IUniform<number>): Mesh {
     taken.set(cell, place + 1);
     return { points: track.points, color: network.lines[id]!.color, offset: (place % 2 ? 1 : -1) * Math.ceil(place / 2) * 0.9 };
   });
-  return ribbons(list, scale, 'network', 5);
+  return ribbons(list, scale, 'network', 5, groundAt);
 }
 
 /** A disc on the ground and a post with a plate at every railway, metro and tram stop. */
-function createStations(network: Network, scale: IUniform<number>): Group {
+function createStations(network: Network, scale: IUniform<number>, groundAt: GroundAt): Group {
   const stations = new Map<string, { x: number; z: number; rail: boolean }>();
   for (const track of Object.values(network.tracks)) {
     const mode = network.lines[track.line]?.mode;
@@ -422,7 +452,7 @@ function createStations(network: Network, scale: IUniform<number>): Group {
   const plate = new InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
   const [red, orange] = [new Color('#c4151c'), new Color('#e2571e')];
   list.forEach(({ x, z, rail }, i) => {
-    const place = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1];
+    const place = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, groundAt(x, z), z, 1];
     disc.instanceMatrix.array.set(place, i * 16);
     place[12]! += 5;
     post.instanceMatrix.array.set(place, i * 16);

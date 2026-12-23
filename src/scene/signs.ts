@@ -30,8 +30,13 @@ export class Signs {
   readonly #screen = new Vector3();
   #covered: Box[] = [];
   #frame = 0;
+  readonly #plate: HTMLElement;
 
   constructor(container: HTMLElement) {
+    this.#plate = document.createElement('div');
+    this.#plate.className = 'plate riding';
+    this.#plate.hidden = true;
+    container.append(this.#plate);
     const names = [
       ...TOWNS.map((town) => ({ ...town, ...TOWN[town.rank], kind: 'sign town' })),
       ...ZONES.map((zone) => ({ ...zone, ...NEIGHBOURHOOD, rank: 4, kind: 'sign' })),
@@ -46,7 +51,15 @@ export class Signs {
     });
   }
 
-  tick(camera: PerspectiveCamera, width: number, height: number): void {
+  /** The line number that hangs over the selected vehicle. */
+  setPlate(plate: { text: string; color: string; live: boolean } | null): void {
+    this.#plate.textContent = plate?.text ?? '';
+    this.#plate.style.borderColor = plate?.color ?? '';
+    this.#plate.dataset.live = String(plate?.live ?? false);
+  }
+
+  tick(camera: PerspectiveCamera, width: number, height: number, vehicle: Vector3 | null): void {
+    this.#movePlate(camera, width, height, vehicle);
     if (this.#frame++ % COVER_EVERY_FRAMES === 0) this.#covered = coveredByInterface();
     const placed = [...this.#covered];
     const byDistance = this.#signs
@@ -64,6 +77,14 @@ export class Signs {
       placed.push(box);
       sign.element.style.transform = `translate(-50%, -100%) translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px)`;
     }
+  }
+
+  #movePlate(camera: PerspectiveCamera, width: number, height: number, vehicle: Vector3 | null): void {
+    const at = vehicle && this.#screen.copy(vehicle).project(camera);
+    this.#plate.hidden = !at || at.z > 1 || !this.#plate.textContent;
+    if (!at || this.#plate.hidden) return;
+    const [x, y] = [((at.x + 1) / 2) * width, ((1 - at.y) / 2) * height];
+    this.#plate.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 }
 

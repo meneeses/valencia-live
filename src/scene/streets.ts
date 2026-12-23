@@ -168,13 +168,19 @@ export class Cars {
     for (let i = 0; i < max; i++) paint.setX(i, (i * 0.618) % 1);
     geometry.setAttribute('paint', paint);
     const material = litMaterial('car', {}, {
-      vertexHead: 'attribute float paint; varying float vPaint; varying float vLong;',
-      vertex: 'transformed *= vec3(3.4, 2.6, 8.0) * max(1.0, uLift * 0.9); vPaint = paint; vLong = position.z;',
-      fragmentHead: 'varying float vPaint; varying float vLong;',
+      vertexHead: 'attribute float paint; varying float vPaint; varying float vLong; varying float vHigh;',
+      vertex: /* glsl */ `
+        // True size next to the camera, twice that from afar, where a car would be a pixel.
+        float far = smoothstep(120.0, 700.0, distance(cameraPosition, instanceMatrix[3].xyz));
+        transformed.z *= position.y > 0.5 ? 0.6 : 1.0;
+        transformed *= mix(vec3(1.9, 1.5, 4.4), vec3(3.4, 2.6, 8.0), far) * max(1.0, uLift * 0.9);
+        vPaint = paint; vLong = position.z; vHigh = position.y;
+      `,
+      fragmentHead: 'varying float vPaint; varying float vLong; varying float vHigh;',
       color: /* glsl */ `
         vec3 body = vPaint < 0.45 ? vec3(0.93, 0.92, 0.88) : vPaint < 0.7 ? vec3(0.20, 0.22, 0.27)
           : vPaint < 0.82 ? vec3(0.65, 0.12, 0.08) : vPaint < 0.92 ? vec3(0.09, 0.22, 0.52) : vec3(0.90, 0.60, 0.10);
-        diffuseColor.rgb = body;
+        diffuseColor.rgb = mix(body, vec3(0.13, 0.16, 0.20), step(0.52, vHigh) * step(vHigh, 0.93));
       `,
       emissive: 'totalEmissiveRadiance += (vLong > 0.0 ? vec3(1.0, 0.92, 0.70) * 2.4 : vec3(1.0, 0.10, 0.04) * 1.7) * uNight;',
     });

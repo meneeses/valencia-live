@@ -68,6 +68,7 @@ const treeMaterial = (kind: number): MeshLambertMaterial =>
     `tree-${kind}`,
     { color: '#ffffff', side: kind === PALM ? DoubleSide : 0 },
     {
+      givesWay: true,
       vertexHead: 'varying float vRise; varying float vAcross;',
       vertex: `
         vRise = position.y; vAcross = length(position.xz);

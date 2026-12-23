@@ -20,6 +20,7 @@ import type { CityData } from '../domain/model.ts';
 import type { SunPosition } from '../domain/sun.ts';
 import { CameraRig, type View } from './camera.ts';
 import type { ChunkModel, BaseModel } from './region-model.ts';
+import { heightAt } from './drape.ts';
 import { createLandmarks } from './landmarks/index.ts';
 import { lightFor } from './light.ts';
 import { AirBalloons, BALLOON_HEIGHT, BikeColumns, ParkingDials, TILE_HEIGHT } from './markers.ts';
@@ -48,13 +49,16 @@ export interface SceneOptions {
   /** Phones and small machines: fewer pixels, trees, cars and shadow texels. */
   lite: boolean;
   reducedMotion: boolean;
-  onSelect: (selection: Selection | null) => void;
+  onSelect: (selection: Selection | null, byKeyboard?: boolean) => void;
   onUserMove: () => void;
   /** Whether the camera looks at a place that the city's own services do not cover. */
   onLeaveCity: (outside: boolean) => void;
 }
 
 const PICK_RADIUS_PX = 26;
+const KEYBOARD_REACH_PX = 300;
+/** Closer than this a vehicle is recognised by its shape and its plate, and needs no ring. */
+const RING_FROM_METRES = 600;
 /** Shadows of vehicles on the move are refreshed this often, not on every frame. */
 const SHADOW_SECONDS = 0.12;
 
@@ -78,6 +82,7 @@ export class CityScene {
   readonly #trafficShown = { value: 1 };
   readonly #size = new Vector2(1, 1);
   readonly #resize: ResizeObserver;
+  readonly #groundAt: (x: number, z: number) => number;
   readonly #shadow = { x: Infinity, z: Infinity, reach: 0, direction: new Vector3() };
 
   #inset = 0;
@@ -88,6 +93,8 @@ export class CityScene {
   #time = 0;
   #transit: Transit | null = null;
   #outside = false;
+  /** Half of what has to stay in view of the vehicle that the camera follows, in metres; or 0. */
+  #subjectReach = 0;
   #shadowAge = 0;
   #last = 0;
   #frame = 0;
@@ -134,7 +141,8 @@ export class CityScene {
     );
     this.#region.paintShore(renderer);
 
-    this.rig = new CameraRig(canvas);
+    this.#groundAt = (x, z) => heightAt(base.hills.near, x, z);
+    this.rig = new CameraRig(canvas, this.#groundAt);
     this.rig.onUserMove = options.onUserMove;
     this.#signs = new Signs(options.labels);
 
@@ -142,6 +150,7 @@ export class CityScene {
     this.#resize.observe(canvas);
     this.#fit();
     this.#listenForTaps(canvas);
+    this.#listenForEnter(canvas);
     this.#frame = requestAnimationFrame(this.#render);
   }
 
@@ -168,7 +177,7 @@ export class CityScene {
 
   /** Lines and tracks arrive after the first picture. Without them there are no vehicles. */
   setNetwork(network: Network): void {
-    this.#transit = new Transit(network);
+    this.#transit = new Transit(network, this.#groundAt);
     this.#scene.add(this.#transit.group);
     this.setHidden(this.#hidden);
     this.#transit.update(this.#vehicles());
@@ -216,21 +225,30 @@ export class CityScene {
 
   select(selection: Selection | null): void {
     this.#selected = selection;
-    if (!selection) this.rig.follow(null);
+    if (!selection) this.stopFollowing();
+    const vehicle = isVehicle(selection) && this.#vehicles().find(({ id }) => id === selection.id);
+    const name = vehicle && this.#transit?.describe(vehicle);
+    this.#signs.setPlate(vehicle && name ? { text: vehicle.line, color: name.color, live: vehicle.basis === 'live' } : null);
   }
 
   /** Travels with a bus or a train until the visitor drags the map away. */
   follow(id: string, onEnd: () => void): void {
     const at = () => this.#transit?.positionOf(id) ?? null;
     const start = at();
-    if (!start) return onEnd();
-    const { from } = this.rig.view;
     const vehicle = this.#vehicles().find((v) => v.id === id);
-    const distance = vehicle?.mode === 'bus' ? 190 : 330;
-    void this.fly({ x: start.x, z: start.z, distance, from, pitch: 27 }, 1.6).then((arrived) => (arrived ? this.rig.follow(at, onEnd) : onEnd()));
+    if (!start || !vehicle || !this.#transit) return onEnd();
+    const { length } = this.#transit.describe(vehicle);
+    // The whole vehicle in about a third of the picture, from behind and to one side: along
+    // its own street there is the least in the way.
+    const upright = this.rig.camera.aspect < 0.8 ? 1.5 : 1;
+    const distance = MathUtils.clamp(26 + length * 1.7, 55, 230) * upright;
+    const from = MathUtils.radToDeg(Math.atan2(-start.dx, start.dz)) + 32;
+    this.#subjectReach = 7 + length * 0.45;
+    this.rig.follow({ at, view: { distance, from, pitch: 34 } }, () => (this.stopFollowing(), onEnd()), this.#options.reducedMotion);
   }
 
   stopFollowing(): void {
+    this.#subjectReach = 0;
     this.rig.follow(null);
   }
 
@@ -275,11 +293,12 @@ export class CityScene {
     if (grown) this.#renderer.shadowMap.needsUpdate = true;
     this.#checkCity(target.x, target.z);
     this.#transit?.tick(seconds, Date.now(), distance);
-    this.#transit?.highlight(this.#selected && (this.#selected.layer === 'buses' || this.#selected.layer === 'rail') ? this.#selected.id : null);
+    this.#transit?.highlight(isVehicle(this.#selected) ? this.#selected.id : null);
     if (distance < 1_500 && (this.#shadowAge += seconds) > SHADOW_SECONDS) {
       this.#shadowAge = 0;
       this.#renderer.shadowMap.needsUpdate = true;
     }
+    this.#clearView(distance);
     uniforms.lift.value = MathUtils.clamp((distance / 2600) ** 0.75, 0.55, 2.1);
     this.#fog.density = 0.62 / (distance + 5600);
 
@@ -290,8 +309,17 @@ export class CityScene {
     this.#moveHalo();
     this.#aimShadows(distance);
     this.#renderer.render(this.#scene, this.rig.camera);
-    this.#signs.tick(this.rig.camera, this.#size.x, this.#size.y);
+    const selected = isVehicle(this.#selected) && this.#transit?.positionOf(this.#selected.id);
+    this.#signs.tick(this.rig.camera, this.#size.x, this.#size.y, selected ? new Vector3(selected.x, selected.y + Math.max(6, distance * 0.012), selected.z) : null);
   };
+
+  /** Buildings turn see-through where they would hide the vehicle that the camera follows. */
+  #clearView(distance: number): void {
+    const at = this.#subjectReach > 0 && isVehicle(this.#selected) ? this.#transit?.positionOf(this.#selected.id) : null;
+    // Once the visitor has zoomed out to look at the city, the city stays whole.
+    const reach = at && distance < 900 ? this.#subjectReach : 0;
+    uniforms.subject.value.set(at?.x ?? 0, (at?.y ?? 0) + 2, at?.z ?? 0, reach);
+  }
 
   #checkCity(x: number, z: number): void {
     const [cityX, cityZ] = project(CITY_CENTRE.lon, CITY_CENTRE.lat);
@@ -367,6 +395,32 @@ export class CityScene {
     });
   }
 
+  /** Without a pointer: Enter takes what is nearest to the middle, and the next one each time. */
+  #listenForEnter(canvas: HTMLCanvasElement): void {
+    const seen = new Set<string>();
+    canvas.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.repeat) return;
+      event.preventDefault();
+      const middle = this.#toScreen(this.rig.controls.target);
+      if (!middle) return;
+      const near = [...this.#pickable()]
+        .flatMap(({ selection, foot }) => {
+          const at = this.#toScreen(foot);
+          const distance = at ? at.distanceTo(middle) : Infinity;
+          return distance < KEYBOARD_REACH_PX ? [{ selection, key: `${selection.layer} ${selection.id}`, distance }] : [];
+        })
+        .sort((a, b) => a.distance - b.distance);
+      let next = near.find(({ key }) => !seen.has(key));
+      if (!next) {
+        seen.clear();
+        next = near[0];
+      }
+      if (!next) return;
+      seen.add(next.key);
+      this.#options.onSelect(next.selection, true);
+    });
+  }
+
   /** In screen space: a thin column is easy to see and hard to hit, above all with a thumb. */
   #pick(x: number, y: number): Selection | null {
     let best: Selection | null = null;
@@ -395,8 +449,8 @@ export class CityScene {
       const [x, z] = project(place.lon, place.lat);
       return new Vector3(x, y, z);
     };
-    for (const { vehicle, x, z, toFront } of this.#transit?.visible() ?? []) {
-      yield { selection: { layer: vehicle.mode === 'bus' ? 'buses' : 'rail', id: vehicle.id }, foot: new Vector3(x - toFront[0], 2, z - toFront[1]), top: new Vector3(x + toFront[0], 2, z + toFront[1]) };
+    for (const { vehicle, x, y, z, toFront } of this.#transit?.visible() ?? []) {
+      yield { selection: { layer: vehicle.mode === 'bus' ? 'buses' : 'rail', id: vehicle.id }, foot: new Vector3(x - toFront[0], y + 2, z - toFront[1]), top: new Vector3(x + toFront[0], y + 2, z + toFront[1]) };
     }
     if (!this.#hidden.has('air')) {
       for (const place of air) {
@@ -426,7 +480,7 @@ export class CityScene {
     }
     if (layer === 'buses' || layer === 'rail') {
       const at = this.#transit?.positionOf(id);
-      return at ? new Vector3(at.x, 0, at.z) : null;
+      return at ? new Vector3(at.x, at.y, at.z) : null;
     }
     const place = this.#data[layer]?.find((candidate) => candidate.id === id);
     if (!place) return null;
@@ -436,13 +490,15 @@ export class CityScene {
 
   #moveHalo(): void {
     const at = this.#selected && this.#positionOf(this.#selected);
-    this.#halo.visible = at !== null;
+    this.#halo.visible = at !== null && !(isVehicle(this.#selected) && this.rig.view.distance < RING_FROM_METRES);
     if (!at) return;
     const breath = this.#options.reducedMotion ? 1 : 1 + Math.sin(this.#time * 3.2) * 0.08;
-    this.#halo.position.set(at.x, 2, at.z);
+    this.#halo.position.set(at.x, at.y + 2, at.z);
     this.#halo.scale.setScalar(34 * uniforms.lift.value * breath);
     (this.#halo.material as MeshBasicMaterial).color = HALO;
   }
 }
+
+const isVehicle = (selection: Selection | null): selection is Selection => selection?.layer === 'buses' || selection?.layer === 'rail';
 
 const HALO = new Color('#fff6dc');

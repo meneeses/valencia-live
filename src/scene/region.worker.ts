@@ -1,4 +1,4 @@
-import { parseBase, parseChunk } from './region-model.ts';
+import { parseBase, parseChunk, type HeightGrid } from './region-model.ts';
 
 export interface Job {
   id: number;
@@ -7,12 +7,19 @@ export interface Job {
   chunkMetres?: number;
 }
 
+/** The relief comes with the base, which is always asked for first. */
+let hills: HeightGrid | null = null;
+
 self.onmessage = async ({ data: { id, url, chunkMetres } }: MessageEvent<Job>) => {
   try {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const bytes = await inflate(await response.arrayBuffer());
-    const model = chunkMetres === undefined ? parseBase(bytes) : parseChunk(bytes, chunkMetres);
+    let model;
+    if (chunkMetres === undefined) {
+      model = parseBase(bytes);
+      hills = structuredClone(model.hills.near);
+    } else model = parseChunk(bytes, chunkMetres, hills);
     self.postMessage({ id, model }, { transfer: buffersOf(model) });
   } catch (error) {
     self.postMessage({ id, error: error instanceof Error ? error.message : String(error) });

@@ -38,6 +38,7 @@ const buildingMaterial = (): MeshLambertMaterial =>
     // Parapets are seen from inside too.
     { color: '#ffffff', side: DoubleSide, shadowSide: DoubleSide },
     {
+      givesWay: true,
       vertexHead: 'attribute vec4 traits; attribute float run; varying float vRun; varying vec3 vTraits; flat varying float vKind;',
       vertex: 'vTraits = vec3(traits.x / 255.0, traits.y / 255.0, traits.z); vKind = traits.w; vRun = run;',
       fragmentHead: `

@@ -1,1 +1,1 @@
-{"layers":["farm","orchard","rice","town","industry","wild","park","sand","apron","pitch","sea","water"],"roads":{"motorway":20,"trunk":18,"primary":15,"secondary":12,"tertiary":9.5,"minor":6.5,"busway":6,"pier":7,"raceway":12,"taxiway":22,"runway":45,"rail":5,"transit":5}}
+{"layers":["farm","orchard","rice","town","industry","wild","park","sand","apron","pitch","dry","sea","water"],"roads":{"motorway":20,"trunk":18,"primary":15,"secondary":12,"tertiary":9.5,"minor":6.5,"busway":6,"pier":7,"raceway":12,"taxiway":22,"runway":45,"rail":5,"transit":5}}

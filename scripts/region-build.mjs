@@ -8,14 +8,14 @@ import { PbfReader } from 'pbf';
 import { BASE_ZOOM, CHUNK_METRES, DETAIL_ZOOM, HORIZON, REGION, SEA_ZOOM, project } from './region-config.mjs';
 import { CLIP_SCALE, areaOf, boxPath, centreOf, clipLines, clipTo, offset, rectangleAround, simplifyLine, subtract, toPolygons, union } from './lib/clip.mjs';
 import { UNITS_PER_METRE, createPacker } from './lib/pack.mjs';
-import { buildRelief } from './lib/relief.mjs';
+import { altitudeAt, buildRelief } from './lib/relief.mjs';
 
 const CACHE = '.cache/region';
 const OUT = 'public/region';
 const EXTENT = 4096;
 
 /** In drawing order. The browser gives each one its look; see src/scene/ground.ts. */
-const LAYERS = ['farm', 'orchard', 'rice', 'town', 'industry', 'wild', 'park', 'sand', 'apron', 'pitch', 'sea', 'water'];
+const LAYERS = ['farm', 'orchard', 'rice', 'town', 'industry', 'wild', 'park', 'sand', 'apron', 'pitch', 'dry', 'sea', 'water'];
 const ROAD_WIDTHS = { motorway: 20, trunk: 18, primary: 15, secondary: 12, tertiary: 9.5, minor: 6.5, busway: 6, pier: 7, raceway: 12, taxiway: 22, runway: 45, rail: 5, transit: 5 };
 const ROAD_KINDS = Object.keys(ROAD_WIDTHS);
 /** In drawing order too: what crosses on top comes last. */
@@ -76,8 +76,9 @@ const isPaddy = ([x, z]) => z > riceNorth && x > riceWest + Math.max(0, 6_000 - 
 const INDUSTRY = new Set(['industrial', 'commercial', 'retail', 'railway', 'quarry']);
 const TOWN = new Set(['residential', 'neighbourhood', 'suburb', 'quarter', 'school', 'hospital', 'university', 'college', 'kindergarten']);
 
-function groundLayer(source, { class: kind, subclass }, rings) {
-  if (source === 'water') return kind === 'ocean' ? 'sea' : kind === 'swimming_pool' ? null : 'water';
+function groundLayer(source, { class: kind, subclass, intermittent }, rings) {
+  // Most watercourses here are ramblas: a bed of gravel that only carries water after a storm.
+  if (source === 'water') return kind === 'ocean' ? 'sea' : kind === 'swimming_pool' ? null : intermittent ? 'dry' : 'water';
   if (source === 'aeroway') return kind === 'apron' ? 'apron' : null;
   if (source === 'landuse') return kind === 'pitch' || kind === 'track' ? 'pitch' : INDUSTRY.has(kind) ? 'industry' : TOWN.has(kind) ? 'town' : null;
   if (kind === 'sand' || subclass === 'beach') return 'sand';
@@ -88,10 +89,27 @@ function groundLayer(source, { class: kind, subclass }, rings) {
   return null;
 }
 
+/** Standing water at the mouths of the rivers is as low as the sea. Anything higher has to flow. */
+const SEA_LEVEL = 8;
+
+/**
+ * OpenStreetMap marks nearly every rambla here as intermittent. Some stretches carry the mark only
+ * on the line along the middle and not on the bed around it: those take it from the line.
+ */
+const waterways = [...tilesAt(DETAIL_ZOOM)].flatMap(({ features }) =>
+  [...features('waterway')].flatMap(([properties, paths]) => paths.flat().map((point) => ({ ...point, dry: Boolean(properties.intermittent) }))),
+);
+function isDry({ class: kind, intermittent }, rings) {
+  if (intermittent || kind !== 'river') return Boolean(intermittent);
+  const inside = waterways.filter((point) => contains(rings, point.X, point.Y));
+  const dry = inside.filter((point) => point.dry).length;
+  return dry > inside.length / 2 && altitudeAt(...centreOf(rings[0])) > SEA_LEVEL;
+}
+
 function* groundOf(features) {
   for (const source of ['landcover', 'landuse', 'aeroway', 'water']) {
     for (const [properties, rings] of features(source)) {
-      const layer = rings.length ? groundLayer(source, properties, rings) : null;
+      const layer = rings.length ? groundLayer(source, source === 'water' ? { ...properties, intermittent: isDry(properties, rings) } : properties, rings) : null;
       if (layer) yield [layer, rings];
     }
   }
@@ -286,8 +304,9 @@ for (const { box, features } of tilesAt(BASE_ZOOM)) {
   for (const [layer, rings] of Object.entries(ground)) {
     // Farmland is what the bare ground looks like already.
     if (layer === 'farm' || layer === 'pitch') continue;
-    const closed = layer === 'sea' || layer === 'water' ? union(rings) : offset(offset(union(rings), 14), -14);
-    base.ground[layer].push(...toPolygons(closed, { tolerance: layer === 'sea' || layer === 'water' ? 6 : 14, minArea: layer === 'water' ? 9_000 : 30_000, minHole: 30_000 }));
+    const fine = layer === 'sea' || layer === 'water' || layer === 'dry';
+    const closed = fine ? union(rings) : offset(offset(union(rings), 14), -14);
+    base.ground[layer].push(...toPolygons(closed, { tolerance: fine ? 6 : 14, minArea: layer === 'water' || layer === 'dry' ? 9_000 : 30_000, minHole: 30_000 }));
   }
   for (const [kind, lines] of roadsOf(features)) {
     if (!MAIN_ROADS.has(kind)) continue;

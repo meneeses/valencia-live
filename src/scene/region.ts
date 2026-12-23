@@ -3,7 +3,7 @@ import { Silhouette } from './bake.ts';
 import { createBuildings, simplifyBuildings } from './buildings.ts';
 import { chooseChunks, chooseEvictions, type Eye } from './chunks.ts';
 import { LAND } from './format.ts';
-import { createGround } from './ground.ts';
+import { createGround, createGroundOnSlopes } from './ground.ts';
 import { createHills } from './hills.ts';
 import { skyMaterial, uniforms } from './materials.ts';
 import type { BaseModel, ChunkModel } from './region-model.ts';
@@ -57,7 +57,7 @@ export class Region {
     const sky = new Mesh(new SphereGeometry(1, 48, 24), skyMaterial());
     sky.renderOrder = -200;
     sky.frustumCulled = false;
-    this.group.add(sky, ...createGround(countryside(), -120), ...createGround(base, -110), createHills([{ grid: base.hills.near }, { grid: base.hills.far, except: base.hills.near }]), this.trees.group);
+    this.group.add(sky, ...createGround(countryside(), -120), ...createGround(base, -110), createHills([{ grid: base.hills.near }, { grid: base.hills.far, except: base.hills.near }], -80), ...createGroundOnSlopes(base.slopes, -79), this.trees.group);
     for (const block of base.blocks) {
       const mesh = createBuildings(block, block.x, block.z);
       this.#blocks.set(block.key, mesh);
@@ -146,7 +146,7 @@ export class Region {
 
   #add(model: ChunkModel): void {
     const group = new Group();
-    const ground = createGround(model, -90);
+    const ground = [...createGround(model, -90), ...createGroundOnSlopes(model.slopes, -76)];
     for (const mesh of ground) mesh.position.set(model.x, 0, model.z);
     const buildings = createBuildings(model.buildings, model.x, model.z);
     group.add(...ground, buildings);
@@ -182,5 +182,6 @@ function countryside() {
     land: { positions, kinds: new Uint8Array(positions.length / 3).fill(LAND), indices: Uint32Array.from(circle.index!.array) },
     water: { ...empty, kinds: new Uint8Array() },
     roads: { ...empty, strip: new Float32Array() },
+    slopes: { land: null, water: null, roads: null },
   };
 }

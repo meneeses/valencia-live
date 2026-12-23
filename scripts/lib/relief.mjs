@@ -24,6 +24,9 @@ function elevation(lon, lat) {
   return Math.max(0, pixels[at] * 256 + pixels[at + 1] + pixels[at + 2] / 256 - 32768);
 }
 
+/** Metres above the sea of the ground itself, plain included. */
+export const altitudeAt = (x, z) => elevation(...unproject(x, z));
+
 export function buildRelief() {
   const clampTile = (lon, lat) =>
     lonToTile(lon, TERRAIN_ZOOM) >= lonToTile(HORIZON.west, TERRAIN_ZOOM) && lonToTile(lon, TERRAIN_ZOOM) <= lonToTile(HORIZON.east, TERRAIN_ZOOM);

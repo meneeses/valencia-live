@@ -1,4 +1,5 @@
 import earcut from 'earcut';
+import { drape } from './drape.ts';
 import { FLAT, GABLED, GROUND_LAYERS, HIPPED, isWater, LAND, MELTED, ROAD_WIDTHS, SHED } from './format.ts';
 
 /** Coordinates are half metres from the middle of the piece, so that 16 bits are enough. */
@@ -18,6 +19,13 @@ export interface Roads {
   indices: Uint32Array;
 }
 
+/** Ground cut along the folds of the hills. Same meaning as above, plus height and direction. */
+export interface OnSlopes {
+  land: Surface & { normals: Float32Array } | null;
+  water: Surface & { normals: Float32Array } | null;
+  roads: Roads & { normals: Float32Array } | null;
+}
+
 export interface Buildings {
   positions: Int16Array;
   /** Per vertex: a random byte per building, 255 on the roof line or 0 at the foot, height in metres, kind of roof. */
@@ -35,6 +43,8 @@ export interface Piece {
   land: Surface;
   water: Surface;
   roads: Roads;
+  /** The part of all three that lies on a hill. */
+  slopes: OnSlopes;
 }
 
 /** A square of the region in full detail. */
@@ -92,7 +102,7 @@ function open(buffer: ArrayBuffer): { header: Header; read: Reader } {
   return { header, read: createReader(new Uint8Array(buffer, 4 + headerLength)) };
 }
 
-export function parseChunk(buffer: ArrayBuffer, chunkMetres: number): ChunkModel {
+export function parseChunk(buffer: ArrayBuffer, chunkMetres: number, hills: HeightGrid | null): ChunkModel {
   const { header, read } = open(buffer);
   const x = (header.x! + 0.5) * chunkMetres;
   const z = (header.z! + 0.5) * chunkMetres;
@@ -102,7 +112,8 @@ export function parseChunk(buffer: ArrayBuffer, chunkMetres: number): ChunkModel
   const roads = readRoads(read, x, z);
   const buildings = new BuildingWriter(x, z);
   read.polygons(3, (rings, [height, roof, hill]) => buildings.add(rings, height!, roof!, hill!));
-  return { key: `${header.x}_${header.z}`, x, z, land, water, roads, buildings: buildings.finish(), trees: Float32Array.from(read.points()) };
+  const slopes = onSlopes({ x, z, land, water, roads }, hills);
+  return { key: `${header.x}_${header.z}`, x, z, land, water, roads, slopes, buildings: buildings.finish(), trees: Float32Array.from(read.points()) };
 }
 
 export function parseBase(buffer: ArrayBuffer): BaseModel {
@@ -124,17 +135,38 @@ export function parseBase(buffer: ArrayBuffer): BaseModel {
   });
   read.points();
   const grid = (shape: Omit<HeightGrid, 'values'>): HeightGrid => ({ ...shape, values: Float32Array.from(read.grid()) });
+  const near = grid(header.near!);
   return {
     x: 0,
     z: 0,
     land,
     water,
     roads,
+    slopes: onSlopes({ x: 0, z: 0, land: withoutScrub(land), water, roads }, near),
     build: header.build!,
     chunkMetres,
     chunks: header.chunks!.map(([column, row, kilobytes]) => ({ key: `${column}_${row}`, column, row, kilobytes })),
     blocks: [...cells].map(([key, { x, z, writer }]) => ({ key, x, z, ...writer.finish() })),
-    hills: { near: grid(header.near!), far: grid(header.far!) },
+    hills: { near, far: grid(header.far!) },
+  };
+}
+
+/** Wild ground is what the hills look like already: laying it over them again would be half of all triangles. */
+function withoutScrub(land: Surface): Surface {
+  const wild = GROUND_LAYERS.indexOf('wild');
+  return { ...land, indices: land.indices.filter((_, i) => land.kinds[land.indices[i]!] !== wild) };
+}
+
+function onSlopes({ x, z, land, water, roads }: Omit<Piece, 'slopes'>, hills: HeightGrid | null): OnSlopes {
+  const surface = ({ positions, kinds, indices }: Surface) => {
+    const draped = hills && drape({ positions, values: kinds, valuesPerVertex: 1, indices }, hills, { x, z }, METRES_PER_UNIT);
+    return draped && { positions: draped.positions, normals: draped.normals, kinds: Uint8Array.from(draped.values, Math.round), indices: draped.indices };
+  };
+  const strips = hills && drape({ positions: roads.positions, values: roads.strip, valuesPerVertex: 3, indices: roads.indices }, hills, { x, z }, METRES_PER_UNIT);
+  return {
+    land: surface(land),
+    water: surface(water),
+    roads: strips && { positions: strips.positions, normals: strips.normals, strip: strips.values, indices: strips.indices },
   };
 }
 
