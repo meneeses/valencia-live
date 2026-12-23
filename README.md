@@ -45,7 +45,7 @@ npm run build        # static files in dist/, plus the function in api/
 | Long distance | Renfe's live map | Live |
 | Metro and tram | Metrovalencia's official timetable | Timetable, always: plain in the colour of the line, never called live |
 
-A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 25 seconds at most and never past the next stop, then it waits. After four minutes of silence it goes away. The published timetables end (metro: 30 June 2027, trains and buses: 21 January 2027 in the files bundled here); after that day the source fails with that reason instead of inventing trains. `npm run transit:fetch && npm run transit:build` renews them.
+A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 25 seconds at most and never past the next stop, then it waits. After four minutes of silence it goes away. The published timetables end, some after a few weeks (`npm run transit:check` says when); after that day the source fails with that reason instead of inventing trains. A weekly workflow [renews them](#renewing-the-timetables).
 
 ## Finding your way
 
@@ -124,6 +124,31 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 
 Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), an ended timetable, the lines and their directions, trips with changes, the search (accents, typos, kinds, lines), what is around a place, shared links, tracks, the proxy, the relief under the streets, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
 
+## Renewing the timetables
+
+`.github/workflows/renew-timetables.yml` runs every Monday, or by hand from the Actions tab. It downloads the timetables of EMT, Renfe and Metrovalencia, builds `public/transit/` and `src/data/tracks.json`, compares them with the current ones, and runs the tests, the typecheck and the build. If `public/transit/`, `src/data/tracks.json` or `src/data/network.json` changed, it opens a pull request on the branch `renew-timetables`, or updates the one still open. Nobody but you merges it, and merging publishes the site.
+
+The run fails, and proposes nothing, when
+
+- a download fails three times, or is not the file it should be;
+- a timetable has expired or has not begun;
+- a timetable has less than 80 percent of the current lines, or less than 60 percent of the trips on its busiest day (`scripts/lib/renewal.ts`). If the operator really cut that much, renew by hand and commit;
+- a test, the typecheck or the build fails.
+
+By hand, from a clean checkout:
+
+```sh
+npm ci
+rm -rf .cache/transit      # files that are there are not downloaded again
+npm run transit:fetch      # about half a minute, 33 MB
+npm run transit:build
+npm run transit:check      # against the last commit
+```
+
+- **What GitHub needs:** the workflow on the default branch, because scheduled runs only start from there, and "Allow GitHub Actions to create and approve pull requests" ticked under Settings, Actions, General. In a public repository GitHub stops scheduled workflows after 60 days without activity; the Actions tab then has a button to start them again.
+- **The rails** that metro and trains are laid on come from the map, not from the timetables. They are in `scripts/data/rails.json`, so a renewal does not need the map tiles. After a new `region:fetch`, `npm run transit:rails` updates them.
+- **`src/data/network.json`** is the city's traffic network. Neither command writes it: `npm run region:network` does.
+
 ## Limits
 
 - The light slider moves the sun only. There is no history: the data is always the latest.
@@ -154,6 +179,6 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 | Hills | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM, EU-DEM, IGN) | Open, with attribution |
 | Air and weather, stand-in | [Open-Meteo](https://open-meteo.com), CAMS | CC BY 4.0, free for non-commercial use |
 
-`public/region/`, `public/places.json`, `public/transit/`, `src/data/tracks.json` and `src/data/network.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
+`public/region/`, `public/places.json`, `public/transit/`, `src/data/tracks.json`, `src/data/network.json` and `scripts/data/rails.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
 
 The code is MIT. Made by [João Meneses](https://devmeneses.com) ([GitHub](https://github.com/meneeses)).

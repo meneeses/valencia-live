@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Fetch } from '../../src/resilience/http.ts';
 import { createCity, type Snapshot } from '../../src/sources/catalog.ts';
-import { loadNetwork, memoryStore, readFixture, readTimetable, type Fixture } from '../helpers.ts';
+import { loadNetwork, memoryStore, movedTo, readFixture, readTimetable, type Fixture } from '../helpers.ts';
 
 /** The whole engine, wired as in the app, against recorded answers and a pulled plug. */
 const IDS = ['bikes-jcdecaux', 'bikes-citybikes', 'traffic-city', 'flow-city', 'air-city', 'air-open-meteo', 'weather-city', 'weather-open-meteo', 'parking-city', 'buses-emt', 'trains-renfe', 'trains-gtfs', 'longDistance-renfe', 'warnings-aemet'];
 const FIXTURES: Fixture[] = IDS.map(readFixture);
+const DAY = FIXTURES[0]!.capturedAt.slice(0, 10);
 const ANSWERS = Object.assign({}, ...FIXTURES.map((fixture) => fixture.answers), {
-  '/transit/metro.json': readTimetable('metro'),
-  '/transit/trains.json': readTimetable('trains'),
+  '/transit/metro.json': movedTo(readTimetable('metro'), DAY),
+  '/transit/trains.json': movedTo(readTimetable('trains'), DAY),
 }) as Record<string, unknown>;
 const page = { hidden: false, addEventListener() {}, removeEventListener() {} };
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { journeys, plan, weave, type Journey } from '../../src/domain/journey.ts';
 import { project } from '../../src/domain/projection.ts';
 import type { Network, Timetable } from '../../src/domain/timetable.ts';
-import { network, readTimetable } from '../helpers.ts';
+import { network, onDay, readTimetable, workingDay } from '../helpers.ts';
 
 /** Two lines that cross: one goes east, the other north from its middle. */
 const cross: Network = {
@@ -73,7 +73,9 @@ describe('plan', () => {
 });
 
 describe('through the real city', () => {
-  const web = weave([readTimetable('bus'), readTimetable('metro'), readTimetable('trains')], network, ten);
+  const tables = [readTimetable('bus'), readTimetable('metro'), readTimetable('trains')];
+  const ten = onDay(workingDay(...tables), '10:00');
+  const web = weave(tables, network, ten);
   const at = (lon: number, lat: number) => {
     const [x, z] = project(lon, lat);
     return { x, z };

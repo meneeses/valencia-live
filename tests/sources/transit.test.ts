@@ -6,7 +6,7 @@ import { busesFromEmt } from '../../src/sources/buses-emt.ts';
 import { metroFromTimetable } from '../../src/sources/timetables.ts';
 import { longDistanceFromRenfe, trainsFromGtfs, trainsFromRenfe } from '../../src/sources/trains-renfe.ts';
 import { warningsFromAemet } from '../../src/sources/warnings-aemet.ts';
-import { loadNetwork, readFixture, readTimetable, replay, type Fixture } from '../helpers.ts';
+import { loadNetwork, onDay, readFixture, readTimetable, replay, workingDay, type Fixture } from '../helpers.ts';
 
 const API = '/api/live';
 const load = <T>(adapter: SourceAdapter<T>, fixture: Fixture) => adapter.load(createHttp(replay(fixture), 1_000));
@@ -90,19 +90,20 @@ describe('trains', () => {
 });
 
 describe('metro-timetable', () => {
-  const fixture: Fixture = { capturedAt: '', answers: { '/transit/metro.json': readTimetable('metro') } };
+  const metro = readTimetable('metro');
+  const fixture: Fixture = { capturedAt: '', answers: { '/transit/metro.json': metro } };
 
   it('fills the lines on a working afternoon and empties them at night', async () => {
-    vi.setSystemTime('2026-12-23T17:00:00Z');
+    vi.setSystemTime(onDay(workingDay(metro), '18:00'));
     const { data } = await load(metroFromTimetable('/', loadNetwork), fixture);
     expect(data.length).toBeGreaterThan(35);
     expect(data.every((train) => train.basis === 'timetable')).toBe(true);
-    vi.setSystemTime('2026-12-23T03:00:00Z');
+    vi.setSystemTime(onDay(workingDay(metro), '04:00'));
     expect((await load(metroFromTimetable('/', loadNetwork), fixture)).data).toEqual([]);
   });
 
   it('fails with a reason once the published period is over', async () => {
-    vi.setSystemTime('2027-09-01T10:00:00Z');
+    vi.setSystemTime(onDay(`${metro.to.slice(0, 4)}-${metro.to.slice(4, 6)}-${metro.to.slice(6)}`, '10:00') + 2 * 86_400_000);
     await expect(load(metroFromTimetable('/', loadNetwork), fixture)).rejects.toMatchObject({ kind: 'expired' });
   });
 });
