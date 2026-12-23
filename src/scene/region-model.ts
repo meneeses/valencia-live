@@ -341,6 +341,27 @@ class BuildingWriter {
       this.#indices.push(a, a + 1, b, b, a + 1, b + 1);
     }
     this.#indices.push(base + 1, base + 5, base + 3, base + 1, base + 7, base + 5);
+    this.#machines(best, level, seed, vertex);
+  }
+
+  /** What stands around the stairwell: air conditioning and water tanks, one to three boxes in a row. */
+  #machines(at: { area: number; x: number; z: number; dx: number; dz: number }, level: number, seed: number, vertex: (x: number, y: number, z: number, level: number) => number): void {
+    if (at.area < 700) return;
+    for (let n = 0; n <= seed % 3; n++) {
+      const [along, aside] = [(n - 1) * 5, seed & 4 ? 13 : -13];
+      const [x, z] = [at.x + at.dx * along - at.dz * aside, at.z + at.dz * along + at.dx * aside];
+      const base = this.#positions.length / 3;
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        const [px, pz] = [x + (at.dx * u - at.dz * v) * 1.6, z + (at.dz * u + at.dx * v) * 1.6];
+        vertex(px, level, pz, 255);
+        vertex(px, level + 3 + (seed & 1), pz, 255);
+      }
+      for (let i = 0; i < 4; i++) {
+        const [a, b] = [base + i * 2, base + ((i + 1) % 4) * 2];
+        this.#indices.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+      this.#indices.push(base + 1, base + 5, base + 3, base + 1, base + 7, base + 5);
+    }
   }
 
   finish(): Buildings {

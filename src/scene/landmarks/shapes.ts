@@ -24,6 +24,7 @@ export const FINISH = {
   seatsOrange: { color: '#e8762a', glow: '#ff9040', strength: 0.1, pattern: 'ribbed' },
   seatsWhite: { color: '#efe9dd', glow: '#ffffff', strength: 0.1, pattern: 'ribbed' },
   concrete: { color: '#d8d2c6', glow: '#ff9a50', strength: 0.25, pattern: 'ribbed' },
+  sand: { color: '#e2c08a', glow: '#ffd090', strength: 0.3, pattern: 'plain' },
   grassLight: { color: '#8db56a', glow: '#d8ffd0', strength: 0.25, pattern: 'plain' },
   grassDark: { color: '#7ba55b', glow: '#d8ffd0', strength: 0.22, pattern: 'plain' },
 } satisfies Record<string, Finish>;

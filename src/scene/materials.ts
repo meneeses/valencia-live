@@ -140,6 +140,13 @@ export const NOISE = /* glsl */ `
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
   }
+  /** The same dice, blended from one square to the next: patches without corners. */
+  float soft(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 t = fract(p);
+    t = t * t * (3.0 - 2.0 * t);
+    return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), t.x), mix(hash(cell + vec2(0.0, 1.0)), hash(cell + 1.0), t.x), t.y);
+  }
   /**
    * How much of a pixel lies between \`from\` and \`to\` of a pattern that repeats every 1. The exact
    * share, not a sample: far away it settles on the average instead of flickering between the two.
@@ -161,7 +168,7 @@ const OCCLUSION = /* glsl */ `
     return texture2D(uOcclusion, uv).r * edge.x * edge.y;
   }
 `;
-const GROUND_OCCLUSION = 'diffuseColor.rgb *= 1.0 - 0.5 * builtAround(vWorld.xz);';
+const GROUND_OCCLUSION = 'diffuseColor.rgb *= 1.0 - 0.62 * builtAround(vWorld.xz);';
 
 /** For what is laid over the hills: smooth, and a hair closer to the eye than the slope below it. */
 export const ON_SLOPES: MeshLambertMaterialParameters = { flatShading: false, side: FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };

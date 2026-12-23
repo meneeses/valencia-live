@@ -302,7 +302,7 @@ export class CityScene {
       this.#renderer.shadowMap.needsUpdate = true;
     }
     this.#clearView(distance);
-    uniforms.lift.value = MathUtils.clamp((distance / 2600) ** 0.75, 0.55, 2.1);
+    uniforms.lift.value = MathUtils.clamp((distance / 2600) ** 0.75, 0.24, 2.1);
     this.#fog.density = 0.62 / (distance + 5600);
 
     if (this.#bikes.tick(seconds, still)) this.#renderer.shadowMap.needsUpdate = true;

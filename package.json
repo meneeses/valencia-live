@@ -19,6 +19,7 @@
     "check:live": "node scripts/check-live.ts",
     "region:fetch": "node scripts/region-fetch.mjs",
     "region:build": "node --max-old-space-size=6000 scripts/region-build.mjs",
+    "places:build": "node scripts/places-build.mjs",
     "region:network": "node scripts/city-network.mjs",
     "transit:fetch": "node scripts/transit-fetch.mjs",
     "transit:build": "node scripts/transit-build.mjs",

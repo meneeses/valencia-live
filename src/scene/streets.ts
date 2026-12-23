@@ -1,8 +1,9 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, type IUniform } from 'three';
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Mesh, type IUniform } from 'three';
 import network from '../data/network.json';
 import type { TrafficCount, TrafficSegment, TrafficState } from '../domain/model.ts';
 import { counters } from '../domain/network.ts';
 import { pushRibbon } from './region-model.ts';
+import { carGeometry } from './car.ts';
 import { groundMaterial, litMaterial, TILE } from './materials.ts';
 
 const states = network.states as Record<string, number[][]>;
@@ -163,30 +164,33 @@ export class Cars {
 
   constructor(max: number) {
     this.#max = max;
-    const geometry = new BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const geometry = carGeometry();
     const paint = new InstancedBufferAttribute(new Float32Array(max), 1);
     for (let i = 0; i < max; i++) paint.setX(i, (i * 0.618) % 1);
     geometry.setAttribute('paint', paint);
     const material = litMaterial('car', {}, {
-      vertexHead: 'attribute float paint; varying float vPaint; varying float vLong; varying float vHigh;',
+      vertexHead: 'attribute float paint; attribute float part; flat varying float vPaint; flat varying float vPart; varying vec3 vAt;',
       vertex: /* glsl */ `
         // True size next to the camera, twice that from afar, where a car would be a pixel.
         float far = smoothstep(120.0, 700.0, distance(cameraPosition, instanceMatrix[3].xyz));
-        transformed.z *= position.y > 0.5 ? 0.6 : 1.0;
-        transformed *= mix(vec3(1.9, 1.5, 4.4), vec3(3.4, 2.6, 8.0), far) * max(1.0, uLift * 0.9);
-        vPaint = paint; vLong = position.z; vHigh = position.y;
+        transformed *= mix(1.0, 1.8, far) * max(1.0, uLift * 0.9);
+        vPaint = paint; vPart = part; vAt = position;
       `,
-      fragmentHead: 'varying float vPaint; varying float vLong; varying float vHigh;',
+      fragmentHead: 'flat varying float vPaint; flat varying float vPart; varying vec3 vAt;',
       color: /* glsl */ `
         vec3 body = vPaint < 0.45 ? vec3(0.93, 0.92, 0.88) : vPaint < 0.7 ? vec3(0.20, 0.22, 0.27)
           : vPaint < 0.82 ? vec3(0.65, 0.12, 0.08) : vPaint < 0.92 ? vec3(0.09, 0.22, 0.52) : vec3(0.90, 0.60, 0.10);
-        diffuseColor.rgb = mix(body, vec3(0.13, 0.16, 0.20), step(0.52, vHigh) * step(vHigh, 0.93));
+        diffuseColor.rgb = vPart < 0.5 ? body : vPart < 1.5 ? vec3(0.10, 0.14, 0.19) : vec3(0.05);
+        // Lamps at both ends, seen by day too.
+        float lamp = vPart < 0.5 ? step(1.95, abs(vAt.z)) * step(0.46, abs(vAt.x)) * step(0.5, vAt.y) : 0.0;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vAt.z > 0.0 ? vec3(0.95) : vec3(0.60, 0.05, 0.04), lamp);
       `,
-      emissive: 'totalEmissiveRadiance += (vLong > 0.0 ? vec3(1.0, 0.92, 0.70) * 2.4 : vec3(1.0, 0.10, 0.04) * 1.7) * uNight;',
+      emissive: 'totalEmissiveRadiance += (vAt.z > 0.0 ? vec3(1.0, 0.92, 0.70) * 2.6 : vec3(1.0, 0.10, 0.04) * 1.9) * uNight * max(lamp, vPart < 1.5 ? smoothstep(1.2, 2.1, abs(vAt.z)) * 0.7 : 0.0);',
     });
     this.#mesh = new InstancedMesh(geometry, material, max);
     this.#mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.#mesh.frustumCulled = false;
+    this.#mesh.receiveShadow = true;
     this.#mesh.count = 0;
     this.group.add(this.#mesh);
   }

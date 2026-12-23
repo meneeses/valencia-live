@@ -9,6 +9,9 @@ export function buildTown(builder: Builder): void {
   market(builder);
   station(builder);
   stadium(builder);
+  bullring(builder);
+  oceanografic(builder);
+  velesEVents(builder);
   for (const [x, z, radius, foot] of CHURCHES) dome(builder, x, z, radius, foot);
 }
 
@@ -159,3 +162,54 @@ function stadium(builder: Builder): void {
   // Grass in the stripes of the mower.
   for (let i = 0; i < 14; i++) builder.add(i % 2 ? 'grassLight' : 'grassDark', block(66, 0.6, 7.3).translate(0, 0, (i - 6.5) * 7.3), ...at);
 }
+
+/** Placa de Bous, 1859: four storeys of brick arches, 97 metres across, around a ring of sand. */
+function bullring(builder: Builder): void {
+  const [x, z] = [-829, 63];
+  const band = (from: [number, number], to: [number, number]) =>
+    surface(64, 1, (u, v) => {
+      const radius = from[0] + (to[0] - from[0]) * v;
+      return [Math.cos(u * Math.PI * 2) * radius, from[1] + (to[1] - from[1]) * v, Math.sin(u * Math.PI * 2) * radius];
+    });
+  builder.add('sand', tower(26, 0.6, 48), x, z);
+  builder.add('seatsOrange', band([26, 0.5], [26, 2]), x, z);
+  builder.add('concrete', band([28, 2], [41, 11.5]), x, z);
+  builder.add('concrete', band([41, 11.5], [41, 14.5]), x, z);
+  // A gallery with a tiled roof runs all the way round the top.
+  builder.add('tile', band([40, 16.4], [49, 17.8]), x, z);
+  builder.add('glass', band([46.6, 0], [46.6, 17]), x, z);
+  for (const y of [0, 4.2, 8.4, 12.6, 16.8]) {
+    builder.add('white', band([48.5, y], [48.5, y + 0.7]), x, z);
+    builder.add('white', band([48.5, y + 0.7], [46.4, y + 0.7]), x, z);
+  }
+  for (let i = 0; i < 64; i++) {
+    const turn = (i / 64) * Math.PI * 2;
+    builder.add('brick', block(2.2, 17.4, 2.1), x + Math.cos(turn) * 47.4, z + Math.sin(turn) * 47.4, (i / 64) * 360);
+  }
+}
+
+/** Oceanografic: two of the thin shells of Felix Candela, eight petals that rest on eight points. */
+function oceanografic(builder: Builder): void {
+  for (const [x, z, reach, high] of [[1587, 1590, 21, 12.5], [1496, 1554, 20, 11]] as const) {
+    const petals = (lift: number) =>
+      surface(96, 10, (u, v) => {
+        const turn = u * Math.PI * 2;
+        const petal = Math.abs(Math.cos(turn * 4));
+        const radius = reach * v * (0.86 + 0.2 * petal);
+        return [Math.cos(turn) * radius, lift + 6.4 * (1 - v * v) + v * v * high * petal ** 0.8, Math.sin(turn) * radius];
+      });
+    builder.add('white', petals(0.5), x, z);
+    builder.add('glass', tower(reach * 0.78, 5.6, 24), x, z);
+  }
+}
+
+/** Veles e Vents, 2006: four white decks on top of each other, each hanging out over the one below. */
+function velesEVents(builder: Builder): void {
+  const at = [3633, 677, VELES_AXIS] as const;
+  builder.add('glass', block(38, 24, 32), ...at);
+  for (const [y, length, width, along, aside] of [[4.6, 80, 60, 0, 0], [10.4, 66, 66, 5, -3], [16.2, 74, 48, -4, 4], [22.6, 58, 62, 3, -2]] as const) {
+    builder.add('white', block(length, 1.5, width).translate(along, 0, aside), ...at, y);
+  }
+  for (const [x, z] of [[-24, -18], [24, -18], [-24, 18], [24, 18]] as const) builder.add('white', block(3, 23, 3).translate(x, 0, z), ...at);
+}
+const VELES_AXIS = 21;

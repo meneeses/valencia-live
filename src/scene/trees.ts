@@ -77,7 +77,8 @@ export class Trees {
 const treeMaterial = (kind: number): MeshLambertMaterial =>
   litMaterial(
     `tree-${kind}`,
-    { color: '#ffffff', side: kind === PALM ? DoubleSide : 0 },
+    // Crowns are round: their light comes from the middle outwards, not from each facet.
+    { color: '#ffffff', flatShading: kind === PALM, side: kind === PALM ? DoubleSide : 0 },
     {
       givesWay: true,
       vertexHead: `varying float vRise; varying float vAcross; flat varying float vShade; ${NOISE}`,
@@ -96,7 +97,7 @@ const treeMaterial = (kind: number): MeshLambertMaterial =>
 const COLORS: Record<number, string> = {
   [BROADLEAF]: /* glsl */ `
     float kindOf = vShade;
-    vec3 leaf = mix(vec3(0.30, 0.45, 0.16), vec3(0.48, 0.60, 0.26), kindOf);
+    vec3 leaf = mix(vec3(0.20, 0.36, 0.11), vec3(0.42, 0.54, 0.20), kindOf);
     // Under the crown it is dark, and light comes through at the top.
     leaf *= mix(0.55, 1.18, smoothstep(0.30, 1.0, vRise));
     diffuseColor.rgb = vRise < 0.33 && vAcross < 0.2 ? vec3(0.40, 0.31, 0.22) : leaf;
@@ -117,20 +118,32 @@ const bare = (geometry: BufferGeometry): BufferGeometry => {
   return plain;
 };
 
-const clump = (): BufferGeometry => bare(new IcosahedronGeometry(1, 0).scale(0.82, 0.34, 0.82).translate(0, 0.6, 0));
+/** Normals that point away from the middle of the crown, which is what makes a clump of leaves look soft. */
+const rounded = (geometry: BufferGeometry, middle = 0.52): BufferGeometry => {
+  const position = geometry.getAttribute('position');
+  const normals = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), (position.getY(i) - middle) * 2.2, position.getZ(i)];
+    const length = Math.hypot(x, y, z) || 1;
+    normals.set([x / length, y / length, z / length], i * 3);
+  }
+  return geometry.setAttribute('normal', new BufferAttribute(normals, 3));
+};
+
+const clump = (): BufferGeometry => rounded(bare(new IcosahedronGeometry(1, 0).scale(0.82, 0.34, 0.82).translate(0, 0.6, 0)));
 
 /** Unit shapes: one metre tall and one metre in radius, scaled per tree. */
 const shapes: Record<number, () => BufferGeometry> = {
   /** A trunk and three clumps of leaves of different size: no two sides look the same. */
   [BROADLEAF]: () =>
-    mergeGeometries([
-      bare(new CylinderGeometry(0.05, 0.08, 0.4, 4, 1, true).translate(0, 0.18, 0)),
-      bare(new IcosahedronGeometry(1, 0).scale(0.78, 0.30, 0.78).translate(0.1, 0.62, 0.05)),
+    rounded(mergeGeometries([
+      bare(new CylinderGeometry(0.05, 0.08, 0.4, 5, 1, true).translate(0, 0.18, 0)),
+      bare(new IcosahedronGeometry(1, 1).scale(0.76, 0.30, 0.76).translate(0.1, 0.62, 0.05)),
       bare(new IcosahedronGeometry(1, 0).scale(0.55, 0.23, 0.55).rotateY(1).translate(-0.42, 0.52, 0.22)),
       bare(new IcosahedronGeometry(1, 0).scale(0.48, 0.22, 0.48).rotateY(2).translate(0.12, 0.78, -0.3)),
-    ]),
+    ])),
   [CONIFER]: () =>
-    mergeGeometries([0, 1, 2].map((i) => bare(new ConeGeometry(1 - i * 0.27, 0.46, 7, 1, true).rotateY(i).translate(0, 0.32 + i * 0.23, 0)))),
+    rounded(mergeGeometries([0, 1, 2].map((i) => bare(new ConeGeometry(1 - i * 0.27, 0.46, 7, 1, true).rotateY(i).translate(0, 0.32 + i * 0.23, 0)))), 0.1),
   /** A slim trunk and eleven fronds, each bent once so that it arches. */
   [PALM]: () => {
     const trunk = bare(new CylinderGeometry(0.035, 0.06, 0.92, 5, 1, true).translate(0, 0.46, 0));
