@@ -1,10 +1,10 @@
 {
- "capturedAt": "2026-12-23T16:01:28.570Z",
+ "capturedAt": "2026-12-23T16:23:55.697Z",
  "answers": {
   "https://api.open-meteo.com/v1/forecast?latitude=39.47&longitude=-0.376&timeformat=unixtime&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation": {
    "latitude": 39.482338,
    "longitude": -0.3959703,
-   "generationtime_ms": 0.06759166717529297,
+   "generationtime_ms": 0.08475780487060547,
    "utc_offset_seconds": 0,
    "timezone": "GMT",
    "timezone_abbreviation": "GMT",
@@ -19,12 +19,12 @@
     "precipitation": "mm"
    },
    "current": {
-    "time": 1798041600,
+    "time": 1798042500,
     "interval": 900,
-    "temperature_2m": 16.2,
-    "relative_humidity_2m": 36,
-    "wind_speed_10m": 3.4,
-    "wind_direction_10m": 212,
+    "temperature_2m": 16,
+    "relative_humidity_2m": 37,
+    "wind_speed_10m": 3.1,
+    "wind_direction_10m": 216,
     "precipitation": 0
    }
   }

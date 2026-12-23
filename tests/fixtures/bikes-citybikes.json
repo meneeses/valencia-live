@@ -1,5 +1,5 @@
 {
- "capturedAt": "2026-12-23T16:01:27.128Z",
+ "capturedAt": "2026-12-23T16:23:54.550Z",
  "answers": {
   "https://api.citybik.es/v2/networks/valenbisi": {
    "network": {
@@ -28,9 +28,9 @@
       "name": "_CALLE_JUAN_XXIII",
       "latitude": 39.492557,
       "longitude": -0.382803,
-      "timestamp": "2026-12-23T16:00:49.461996+00:00Z",
-      "free_bikes": 3,
-      "empty_slots": 12,
+      "timestamp": "2026-12-23T16:22:49.407506+00:00Z",
+      "free_bikes": 2,
+      "empty_slots": 13,
       "extra": {
        "uid": "175",
        "renting": true,
@@ -42,7 +42,7 @@
        ],
        "payment-terminal": true,
        "slots": 15,
-       "normal_bikes": 3,
+       "normal_bikes": 2,
        "virtual": false
       }
      },
@@ -51,9 +51,9 @@
       "name": "_AVDA. CONSTITUCIÓN",
       "latitude": 39.48567,
       "longitude": -0.378592,
-      "timestamp": "2026-12-23T16:00:49.462173+00:00Z",
-      "free_bikes": 8,
-      "empty_slots": 12,
+      "timestamp": "2026-12-23T16:22:49.407842+00:00Z",
+      "free_bikes": 13,
+      "empty_slots": 7,
       "extra": {
        "uid": "135",
        "renting": true,
@@ -65,7 +65,7 @@
        ],
        "payment-terminal": true,
        "slots": 20,
-       "normal_bikes": 8,
+       "normal_bikes": 13,
        "virtual": false
       }
      },
@@ -74,7 +74,7 @@
       "name": "_AVDA. DEL PUERTO I",
       "latitude": 39.467747,
       "longitude": -0.358505,
-      "timestamp": "2026-12-23T16:00:49.469015+00:00Z",
+      "timestamp": "2026-12-23T16:22:49.416053+00:00Z",
       "free_bikes": 8,
       "empty_slots": 12,
       "extra": {
@@ -97,7 +97,7 @@
       "name": "_CIRILO AMOROS",
       "latitude": 39.468569,
       "longitude": -0.36859,
-      "timestamp": "2026-12-23T16:00:49.464960+00:00Z",
+      "timestamp": "2026-12-23T16:22:49.411521+00:00Z",
       "free_bikes": 8,
       "empty_slots": 11,
       "extra": {
@@ -116,9 +116,9 @@
       "name": "_COLON I",
       "latitude": 39.47006,
       "longitude": -0.370524,
-      "timestamp": "2026-12-23T16:00:49.470497+00:00Z",
-      "free_bikes": 5,
-      "empty_slots": 10,
+      "timestamp": "2026-12-23T16:22:49.418492+00:00Z",
+      "free_bikes": 7,
+      "empty_slots": 8,
       "extra": {
        "uid": "16",
        "renting": true,
@@ -130,7 +130,7 @@
        ],
        "payment-terminal": true,
        "slots": 16,
-       "normal_bikes": 5,
+       "normal_bikes": 7,
        "virtual": false
       }
      },
@@ -139,9 +139,9 @@
       "name": "_AVDA. BLASCO IBAÑEZ 3",
       "latitude": 39.47748,
       "longitude": -0.361233,
-      "timestamp": "2026-12-23T16:00:49.466154+00:00Z",
-      "free_bikes": 2,
-      "empty_slots": 38,
+      "timestamp": "2026-12-23T16:22:49.412912+00:00Z",
+      "free_bikes": 4,
+      "empty_slots": 36,
       "extra": {
        "uid": "88",
        "renting": true,
@@ -153,7 +153,7 @@
        ],
        "payment-terminal": true,
        "slots": 40,
-       "normal_bikes": 2,
+       "normal_bikes": 4,
        "virtual": false
       }
      },
@@ -162,7 +162,7 @@
       "name": "_AVDA. PERIS Y VALERO",
       "latitude": 39.457822,
       "longitude": -0.374022,
-      "timestamp": "2026-12-23T16:00:49.465980+00:00Z",
+      "timestamp": "2026-12-23T16:22:49.412697+00:00Z",
       "free_bikes": 6,
       "empty_slots": 13,
       "extra": {
@@ -185,9 +185,9 @@
       "name": "_PZA_LUIS_CANO_5",
       "latitude": 39.501413,
       "longitude": -0.418584,
-      "timestamp": "2026-12-23T16:00:49.461923+00:00Z",
-      "free_bikes": 4,
-      "empty_slots": 6,
+      "timestamp": "2026-12-23T16:22:49.407365+00:00Z",
+      "free_bikes": 1,
+      "empty_slots": 9,
       "extra": {
        "uid": "268",
        "renting": true,
@@ -199,7 +199,7 @@
        ],
        "payment-terminal": true,
        "slots": 10,
-       "normal_bikes": 4,
+       "normal_bikes": 1,
        "virtual": false
       }
      },
@@ -208,9 +208,9 @@
       "name": "_C_MURTA",
       "latitude": 39.48615,
       "longitude": -0.358862,
-      "timestamp": "2026-12-23T16:00:49.463381+00:00Z",
-      "free_bikes": 15,
-      "empty_slots": 0,
+      "timestamp": "2026-12-23T16:22:49.409400+00:00Z",
+      "free_bikes": 14,
+      "empty_slots": 1,
       "extra": {
        "uid": "121",
        "renting": true,
@@ -218,7 +218,7 @@
        "last_updated": "2026-12-23T02:12:59",
        "address": "Murta - Sant Eperit",
        "slots": 15,
-       "normal_bikes": 15,
+       "normal_bikes": 14,
        "virtual": false
       }
      },
@@ -227,9 +227,9 @@
       "name": "_AVDA_DEL_CID_ESQ_CALLE_BURGOS",
       "latitude": 39.46913,
       "longitude": -0.399552,
-      "timestamp": "2026-12-23T16:00:49.470632+00:00Z",
-      "free_bikes": 4,
-      "empty_slots": 13,
+      "timestamp": "2026-12-23T16:22:49.418638+00:00Z",
+      "free_bikes": 1,
+      "empty_slots": 16,
       "extra": {
        "uid": "216",
        "renting": true,
@@ -237,7 +237,7 @@
        "last_updated": "2026-12-23T02:12:34",
        "address": "Av. del Cid - Burgos",
        "slots": 17,
-       "normal_bikes": 4,
+       "normal_bikes": 1,
        "virtual": false
       }
      },
@@ -246,9 +246,9 @@
       "name": "_CTRA_MALILLA",
       "latitude": 39.452605,
       "longitude": -0.378805,
-      "timestamp": "2026-12-23T16:00:49.469324+00:00Z",
-      "free_bikes": 14,
-      "empty_slots": 6,
+      "timestamp": "2026-12-23T16:22:49.416421+00:00Z",
+      "free_bikes": 16,
+      "empty_slots": 4,
       "extra": {
        "uid": "192",
        "renting": true,
@@ -260,7 +260,7 @@
        ],
        "payment-terminal": true,
        "slots": 20,
-       "normal_bikes": 14,
+       "normal_bikes": 16,
        "virtual": false
       }
      },
@@ -269,9 +269,9 @@
       "name": "_AVDA. BLASCO IBAÑEZ 5",
       "latitude": 39.475346,
       "longitude": -0.351674,
-      "timestamp": "2026-12-23T16:00:49.468576+00:00Z",
-      "free_bikes": 11,
-      "empty_slots": 9,
+      "timestamp": "2026-12-23T16:22:49.415517+00:00Z",
+      "free_bikes": 13,
+      "empty_slots": 7,
       "extra": {
        "uid": "94",
        "renting": true,
@@ -279,7 +279,7 @@
        "last_updated": "2026-12-23T02:12:32",
        "address": "Blasco Ibañez - Clariano",
        "slots": 20,
-       "normal_bikes": 11,
+       "normal_bikes": 13,
        "virtual": false
       }
      },
@@ -288,9 +288,9 @@
       "name": "_CALLE_BEATO_NICOLAS_FACTOR",
       "latitude": 39.461556,
       "longitude": -0.391649,
-      "timestamp": "2026-12-23T16:00:49.470361+00:00Z",
-      "free_bikes": 8,
-      "empty_slots": 7,
+      "timestamp": "2026-12-23T16:22:49.418353+00:00Z",
+      "free_bikes": 6,
+      "empty_slots": 9,
       "extra": {
        "uid": "199",
        "renting": true,
@@ -298,7 +298,7 @@
        "last_updated": "2026-12-23T08:33:13",
        "address": "Beato Nicolás Factor - Convento de Jesús",
        "slots": 15,
-       "normal_bikes": 8,
+       "normal_bikes": 6,
        "virtual": false
       }
      },
@@ -307,9 +307,9 @@
       "name": "_CALLE_SAFOR_ESQ_AVDA_DE_LAS_CORTES_VALENCIANAS",
       "latitude": 39.490832,
       "longitude": -0.39895,
-      "timestamp": "2026-12-23T16:00:49.465374+00:00Z",
-      "free_bikes": 3,
-      "empty_slots": 27,
+      "timestamp": "2026-12-23T16:22:49.411998+00:00Z",
+      "free_bikes": 2,
+      "empty_slots": 28,
       "extra": {
        "uid": "226",
        "renting": true,
@@ -317,7 +317,7 @@
        "last_updated": "2026-12-23T02:13:57",
        "address": "Corts Valencianes - La Safor",
        "slots": 30,
-       "normal_bikes": 3,
+       "normal_bikes": 2,
        "virtual": false
       }
      }

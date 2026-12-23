@@ -35,7 +35,7 @@ interface FeedSpec<T> {
 export const createSpecs = (): { [Id in FeedId]: FeedSpec<CityData[Id]> } => ({
   bikes: { intervalMs: 60_000, adapters: [bikesFromJcdecaux(), bikesFromCitybikes()] },
   traffic: { intervalMs: 90_000, adapters: [trafficFromCity()] },
-  flow: { intervalMs: 180_000, adapters: [flowFromCity()] },
+  flow: { intervalMs: 120_000, adapters: [flowFromCity()] },
   air: { intervalMs: 600_000, adapters: [airFromCity(), airFromOpenMeteo()] },
   weather: { intervalMs: 600_000, adapters: [weatherFromCity(), weatherFromOpenMeteo()] },
   parking: { intervalMs: 120_000, adapters: [parkingFromCity()] },

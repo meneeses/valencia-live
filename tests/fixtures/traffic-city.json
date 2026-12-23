@@ -1,5 +1,5 @@
 {
- "capturedAt": "2026-12-23T16:01:27.507Z",
+ "capturedAt": "2026-12-23T16:23:54.849Z",
  "answers": {
   "https://geoportal.valencia.es/server/rest/services/OPENDATA/Trafico/MapServer/192/query?where=1%3D1&outFields=idtramo%2Cdenominacion%2Cestado&returnGeometry=false&outSR=4326&geometryPrecision=5&f=json": {
    "displayFieldName": "denominacion",

@@ -1,5 +1,5 @@
 {
- "capturedAt": "2026-12-23T16:01:28.660Z",
+ "capturedAt": "2026-12-23T16:23:55.776Z",
  "answers": {
   "https://geoportal.valencia.es/server/rest/services/OPENDATA/Trafico/MapServer/194/query?where=1%3D1&outFields=objectid%2Cnombre%2Cplazastota%2Cplazaslibr%2Cultima_mod&returnGeometry=true&outSR=4326&geometryPrecision=5&f=geojson": {
    "type": "FeatureCollection",
@@ -132,24 +132,6 @@
     },
     {
      "type": "Feature",
-     "id": 711,
-     "geometry": {
-      "type": "Point",
-      "coordinates": [
-       -0.37553,
-       39.47402
-      ]
-     },
-     "properties": {
-      "objectid": 711,
-      "nombre": "REINA ",
-      "plazastota": 207,
-      "plazaslibr": 10,
-      "ultima_mod": 1798041667000
-     }
-    },
-    {
-     "type": "Feature",
      "id": 710,
      "geometry": {
       "type": "Point",
@@ -162,8 +144,26 @@
       "objectid": 710,
       "nombre": "CENTRE HISTÒRIC-MERCAT CENTRAL",
       "plazastota": 258,
-      "plazaslibr": 37,
-      "ultima_mod": 1798041669000
+      "plazaslibr": 35,
+      "ultima_mod": 1798042992000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 711,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.37553,
+       39.47402
+      ]
+     },
+     "properties": {
+      "objectid": 711,
+      "nombre": "REINA ",
+      "plazastota": 207,
+      "plazaslibr": 0,
+      "ultima_mod": 1798042991000
      }
     },
     {
@@ -180,8 +180,8 @@
       "objectid": 642,
       "nombre": "SANTA MARÍA MICAELA",
       "plazastota": 229,
-      "plazaslibr": 24,
-      "ultima_mod": 1798041603000
+      "plazaslibr": 25,
+      "ultima_mod": 1798042922000
      }
     },
     {
@@ -199,25 +199,7 @@
       "nombre": "PROFESOR TIERNO GALVÁN",
       "plazastota": 375,
       "plazaslibr": 83,
-      "ultima_mod": 1798041603000
-     }
-    },
-    {
-     "type": "Feature",
-     "id": 709,
-     "geometry": {
-      "type": "Point",
-      "coordinates": [
-       -0.37987,
-       39.47122
-      ]
-     },
-     "properties": {
-      "objectid": 709,
-      "nombre": "AVINGUDA DE L’OEST",
-      "plazastota": 257,
-      "plazaslibr": 20,
-      "ultima_mod": 1798041652000
+      "ultima_mod": 1798042922000
      }
     },
     {
@@ -235,7 +217,7 @@
       "nombre": "ROIG ARENA",
       "plazastota": 1034,
       "plazaslibr": 1031,
-      "ultima_mod": 1798041666000
+      "ultima_mod": 1798042988000
      }
     },
     {
@@ -252,8 +234,26 @@
       "objectid": 613,
       "nombre": "SEVERO OCHOA",
       "plazastota": 371,
-      "plazaslibr": 261,
-      "ultima_mod": 1798041683000
+      "plazaslibr": 282,
+      "ultima_mod": 1798043005000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 709,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.37987,
+       39.47122
+      ]
+     },
+     "properties": {
+      "objectid": 709,
+      "nombre": "AVINGUDA DE L’OEST",
+      "plazastota": 257,
+      "plazaslibr": 24,
+      "ultima_mod": 1798043035000
      }
     }
    ]

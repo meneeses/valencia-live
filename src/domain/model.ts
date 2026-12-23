@@ -16,16 +16,16 @@ export interface BikeStation extends Place {
 
 export type TrafficState = 'fluid' | 'dense' | 'jammed' | 'closed' | 'unknown';
 
-/** Geometry is not here: it never changes, so it ships with the app (see domain/network.ts). */
+/** Geometry is not here: it never changes, so it ships with the app (see src/data/network.json). */
 export interface TrafficSegment {
   id: string;
   name: string;
   state: TrafficState;
 }
 
-export interface TrafficFlow {
+/** One counter under the asphalt. */
+export interface TrafficCount {
   id: string;
-  name: string;
   vehiclesPerHour: number;
 }
 
@@ -63,7 +63,7 @@ export interface CarPark extends Place {
 export interface CityData {
   bikes: BikeStation[];
   traffic: TrafficSegment[];
-  flow: TrafficFlow[];
+  flow: TrafficCount[];
   air: AirReading[];
   weather: Weather;
   parking: CarPark[];

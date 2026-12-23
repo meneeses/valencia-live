@@ -1,5 +1,5 @@
 {
- "capturedAt": "2026-12-23T16:01:28.260Z",
+ "capturedAt": "2026-12-23T16:23:55.465Z",
  "answers": {
   "https://geoportal.valencia.es/server/rest/services/OPENDATA/MedioAmbiente/MapServer/157/query?where=1%3D1&outFields=nombre%2Cfecha_carg%2Cviento_dir%2Cviento_vel%2Ctemperatur%2Chumedad_re%2Cprecipitac&returnGeometry=true&outSR=4326&geometryPrecision=5&f=geojson": {
    "type": "FeatureCollection",
@@ -47,17 +47,17 @@
      "geometry": {
       "type": "Point",
       "coordinates": [
-       -0.3333,
-       39.44853
+       -0.34267,
+       39.45753
       ]
      },
      "properties": {
-      "nombre": "ESTACIÓN NAZARET",
-      "fecha_carg": 1798040400000,
-      "viento_dir": 125,
-      "viento_vel": 0.7000000000000001,
-      "temperatur": 16.7,
-      "humedad_re": 39,
+      "nombre": "ESTACIÓN AVD. FRANCIA",
+      "fecha_carg": 1798042200000,
+      "viento_dir": 167,
+      "viento_vel": 0.1,
+      "temperatur": 13.4,
+      "humedad_re": 43,
       "precipitac": 0
      }
     },
@@ -66,17 +66,17 @@
      "geometry": {
       "type": "Point",
       "coordinates": [
-       -0.34267,
-       39.45753
+       -0.3333,
+       39.44853
       ]
      },
      "properties": {
-      "nombre": "ESTACIÓN AVD. FRANCIA",
-      "fecha_carg": 1798041000000,
-      "viento_dir": 157,
-      "viento_vel": 0.2,
-      "temperatur": 13.7,
-      "humedad_re": 38,
+      "nombre": "ESTACIÓN NAZARET",
+      "fecha_carg": 1798042200000,
+      "viento_dir": 148,
+      "viento_vel": 0.5,
+      "temperatur": 17.7,
+      "humedad_re": 39,
       "precipitac": 0
      }
     },

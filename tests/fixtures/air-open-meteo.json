@@ -1,10 +1,10 @@
 {
- "capturedAt": "2026-12-23T16:01:28.173Z",
+ "capturedAt": "2026-12-23T16:23:55.392Z",
  "answers": {
   "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=39.47&longitude=-0.376&timeformat=unixtime&current=european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone": {
    "latitude": 39.5,
    "longitude": -0.39999962,
-   "generationtime_ms": 0.3191232681274414,
+   "generationtime_ms": 0.1760721206665039,
    "utc_offset_seconds": 0,
    "timezone": "GMT",
    "timezone_abbreviation": "GMT",

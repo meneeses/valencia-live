@@ -1,129 +1,128 @@
 {
- "capturedAt": "2026-12-23T16:01:27.736Z",
+ "capturedAt": "2026-12-23T16:23:55.092Z",
  "answers": {
-  "https://geoportal.valencia.es/server/rest/services/OPENDATA/Trafico/MapServer/188/query?where=1%3D1&outFields=idtramo%2Cdes_tramo%2Clectura&returnGeometry=false&outSR=4326&geometryPrecision=5&f=json": {
-   "displayFieldName": "idtramo",
+  "https://geoportal.valencia.es/server/rest/services/OPENDATA/Trafico/MapServer/208/query?where=1%3D1&outFields=idpm%2Cih%2Cfecha_actualizacion&returnGeometry=false&outSR=4326&geometryPrecision=5&f=json": {
+   "displayFieldName": "globalid",
    "fieldAliases": {
-    "idtramo": "Id. Tram / ID. Tramo",
-    "des_tramo": "Descripció / Descripción",
-    "lectura": "Lectura"
+    "idpm": "idpm",
+    "ih": "ih",
+    "fecha_actualizacion": "fecha_actualizacion"
    },
    "fields": [
     {
-     "name": "idtramo",
-     "type": "esriFieldTypeString",
-     "alias": "Id. Tram / ID. Tramo",
-     "length": 5
-    },
-    {
-     "name": "des_tramo",
-     "type": "esriFieldTypeString",
-     "alias": "Descripció / Descripción",
-     "length": 255
-    },
-    {
-     "name": "lectura",
+     "name": "idpm",
      "type": "esriFieldTypeInteger",
-     "alias": "Lectura"
+     "alias": "idpm"
+    },
+    {
+     "name": "ih",
+     "type": "esriFieldTypeInteger",
+     "alias": "ih"
+    },
+    {
+     "name": "fecha_actualizacion",
+     "type": "esriFieldTypeDate",
+     "alias": "fecha_actualizacion",
+     "length": 8
     }
    ],
    "features": [
     {
      "attributes": {
-      "idtramo": "B47",
-      "des_tramo": "FUERTEVENTURA",
-      "lectura": -1
+      "idpm": 1328,
+      "ih": 2130,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A122",
-      "des_tramo": "GRAN VIA RAMON Y CAJAL",
-      "lectura": 2439
+      "idpm": 222,
+      "ih": 660,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A222",
-      "des_tramo": "SAGUNTO De Santa Mónica a Maximiliano Thous",
-      "lectura": 169
+      "idpm": 2747,
+      "ih": 1416,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A302",
-      "des_tramo": "Mª CRISTINA, AVDA.",
-      "lectura": -1
+      "idpm": 1307,
+      "ih": 1530,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A85",
-      "des_tramo": "CUENCA",
-      "lectura": 610
+      "idpm": 3814,
+      "ih": 30,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A39",
-      "des_tramo": "AVENIDA BURJASSOT",
-      "lectura": 317
+      "idpm": 429,
+      "ih": 570,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": null,
-      "des_tramo": null,
-      "lectura": 1584
+      "idpm": 537,
+      "ih": 460,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A385",
-      "des_tramo": "CAMPOS CRESPO",
-      "lectura": 266
+      "idpm": 2212,
+      "ih": 390,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A386",
-      "des_tramo": "SUECA",
-      "lectura": 72
+      "idpm": 2230,
+      "ih": 293,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A209",
-      "des_tramo": "QUART",
-      "lectura": 252
+      "idpm": 2259,
+      "ih": 586,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A253",
-      "des_tramo": "YECLA",
-      "lectura": 216
+      "idpm": 4428,
+      "ih": 270,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A252",
-      "des_tramo": "XATIVA",
-      "lectura": -1
+      "idpm": 4435,
+      "ih": 2208,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A254",
-      "des_tramo": "ZAPADORES",
-      "lectura": 288
+      "idpm": 4434,
+      "ih": 744,
+      "fecha_actualizacion": 1798042921000
      }
     },
     {
      "attributes": {
-      "idtramo": "A297",
-      "des_tramo": "ACCESO BARCELONA RAMAL DE SALIDA [De Paso Inferior a V-21]",
-      "lectura": 240
+      "idpm": 4508,
+      "ih": 0,
+      "fecha_actualizacion": 1798042921000
      }
     }
    ]

@@ -15,7 +15,8 @@ mkdirSync(FIXTURES, { recursive: true });
 /** Shortens every long list of rows but keeps the shape, and the odd rows at both ends. */
 function trim(value: unknown): unknown {
   if (Array.isArray(value)) {
-    const rows = value.length > KEEP_ROWS ? [...value.slice(0, KEEP_ROWS / 2), ...value.slice(-KEEP_ROWS / 2)] : value;
+    const half = KEEP_ROWS / 2;
+    const rows = value.length > KEEP_ROWS ? [...value.slice(0, half), ...value.slice(-half)] : value;
     return rows.map(trim);
   }
   if (value && typeof value === 'object') {

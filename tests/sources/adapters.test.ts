@@ -124,14 +124,21 @@ describe('Traffic', () => {
     await expect(load(trafficFromCity(), withRows())).rejects.toMatchObject({ message: expect.stringContaining('empty') });
   });
 
-  it('drops loops without a reading', async () => {
+  it('drops counters that are silent, broken or stuck in the past', async () => {
     const fixture = readFixture('flow-city');
+    at(fixture);
+    const now = Date.now();
+    const counter = (idpm: number, ih: number | null, fecha_actualizacion: number | null) => ({ attributes: { idpm, ih, fecha_actualizacion } });
     answerOf(fixture).features = [
-      { attributes: { idtramo: 'A1', des_tramo: 'XÀTIVA', lectura: 1200 } },
-      { attributes: { idtramo: 'A2', des_tramo: 'XÀTIVA', lectura: -1 } },
+      counter(1, 1200, now - 60_000),
+      counter(2, null, now),
+      counter(3, -1, now),
+      counter(4, 300, now - 5 * 86_400_000),
+      counter(5, 300, null),
     ];
-    const { data } = await load(flowFromCity(), fixture);
-    expect(data).toEqual([{ id: 'A1', name: 'Xàtiva', vehiclesPerHour: 1200 }]);
+    const { data, observedAt } = await load(flowFromCity(), fixture);
+    expect(data).toEqual([{ id: '1', vehiclesPerHour: 1200 }]);
+    expect(observedAt).toBe(now - 60_000);
   });
 });
 

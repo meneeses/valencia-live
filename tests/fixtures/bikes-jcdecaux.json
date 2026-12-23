@@ -1,8 +1,8 @@
 {
- "capturedAt": "2026-12-23T16:01:26.797Z",
+ "capturedAt": "2026-12-23T16:23:54.062Z",
  "answers": {
   "https://api.cyclocity.fr/contracts/valence/gbfs/v2/station_information.json": {
-   "last_updated": 1798041685,
+   "last_updated": 1798043031,
    "ttl": 300,
    "version": "2.3",
    "data": {
@@ -178,7 +178,7 @@
    }
   },
   "https://api.cyclocity.fr/contracts/valence/gbfs/v2/station_status.json": {
-   "last_updated": 1798041686,
+   "last_updated": 1798043031,
    "ttl": 5,
    "version": "2.3",
    "data": {
@@ -202,6 +202,74 @@
      },
      {
       "station_id": "2",
+      "num_bikes_available": 1,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 1
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 14,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991953
+     },
+     {
+      "station_id": "3",
+      "num_bikes_available": 0,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 0
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 20,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1798000372
+     },
+     {
+      "station_id": "4",
+      "num_bikes_available": 7,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 7
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 17,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991983
+     },
+     {
+      "station_id": "5",
+      "num_bikes_available": 1,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 1
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 14,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991892
+     },
+     {
+      "station_id": "6",
       "num_bikes_available": 3,
       "vehicle_types_available": [
        {
@@ -215,87 +283,19 @@
       "is_installed": true,
       "is_renting": true,
       "is_returning": true,
-      "last_reported": 1797991953
-     },
-     {
-      "station_id": "3",
-      "num_bikes_available": 1,
-      "vehicle_types_available": [
-       {
-        "vehicle_type_id": "mechanical",
-        "count": 1
-       }
-      ],
-      "num_bikes_disabled": 0,
-      "num_docks_available": 18,
-      "num_docks_disabled": 1,
-      "is_installed": true,
-      "is_renting": true,
-      "is_returning": true,
-      "last_reported": 1798000372
-     },
-     {
-      "station_id": "4",
-      "num_bikes_available": 6,
-      "vehicle_types_available": [
-       {
-        "vehicle_type_id": "mechanical",
-        "count": 6
-       }
-      ],
-      "num_bikes_disabled": 0,
-      "num_docks_available": 18,
-      "num_docks_disabled": 0,
-      "is_installed": true,
-      "is_renting": true,
-      "is_returning": true,
-      "last_reported": 1797991983
-     },
-     {
-      "station_id": "5",
-      "num_bikes_available": 0,
-      "vehicle_types_available": [
-       {
-        "vehicle_type_id": "mechanical",
-        "count": 0
-       }
-      ],
-      "num_bikes_disabled": 0,
-      "num_docks_available": 15,
-      "num_docks_disabled": 0,
-      "is_installed": true,
-      "is_renting": true,
-      "is_returning": true,
-      "last_reported": 1797991892
-     },
-     {
-      "station_id": "6",
-      "num_bikes_available": 2,
-      "vehicle_types_available": [
-       {
-        "vehicle_type_id": "mechanical",
-        "count": 2
-       }
-      ],
-      "num_bikes_disabled": 0,
-      "num_docks_available": 13,
-      "num_docks_disabled": 0,
-      "is_installed": true,
-      "is_renting": true,
-      "is_returning": true,
       "last_reported": 1797993646
      },
      {
       "station_id": "7",
-      "num_bikes_available": 6,
+      "num_bikes_available": 7,
       "vehicle_types_available": [
        {
         "vehicle_type_id": "mechanical",
-        "count": 6
+        "count": 7
        }
       ],
       "num_bikes_disabled": 0,
-      "num_docks_available": 13,
+      "num_docks_available": 12,
       "num_docks_disabled": 0,
       "is_installed": true,
       "is_renting": true,
@@ -304,15 +304,15 @@
      },
      {
       "station_id": "272",
-      "num_bikes_available": 9,
+      "num_bikes_available": 10,
       "vehicle_types_available": [
        {
         "vehicle_type_id": "mechanical",
-        "count": 9
+        "count": 10
        }
       ],
       "num_bikes_disabled": 0,
-      "num_docks_available": 6,
+      "num_docks_available": 5,
       "num_docks_disabled": 0,
       "is_installed": true,
       "is_renting": true,
@@ -355,6 +355,23 @@
      },
      {
       "station_id": "275",
+      "num_bikes_available": 15,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 15
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 5,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797997897
+     },
+     {
+      "station_id": "276",
       "num_bikes_available": 14,
       "vehicle_types_available": [
        {
@@ -364,23 +381,6 @@
       ],
       "num_bikes_disabled": 0,
       "num_docks_available": 6,
-      "num_docks_disabled": 0,
-      "is_installed": true,
-      "is_renting": true,
-      "is_returning": true,
-      "last_reported": 1797997897
-     },
-     {
-      "station_id": "276",
-      "num_bikes_available": 16,
-      "vehicle_types_available": [
-       {
-        "vehicle_type_id": "mechanical",
-        "count": 16
-       }
-      ],
-      "num_bikes_disabled": 0,
-      "num_docks_available": 4,
       "num_docks_disabled": 0,
       "is_installed": true,
       "is_renting": true,
