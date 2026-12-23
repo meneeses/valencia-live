@@ -1,0 +1,132 @@
+{
+ "capturedAt": "2026-12-23T16:01:27.736Z",
+ "answers": {
+  "https://geoportal.valencia.es/server/rest/services/OPENDATA/Trafico/MapServer/188/query?where=1%3D1&outFields=idtramo%2Cdes_tramo%2Clectura&returnGeometry=false&outSR=4326&geometryPrecision=5&f=json": {
+   "displayFieldName": "idtramo",
+   "fieldAliases": {
+    "idtramo": "Id. Tram / ID. Tramo",
+    "des_tramo": "Descripció / Descripción",
+    "lectura": "Lectura"
+   },
+   "fields": [
+    {
+     "name": "idtramo",
+     "type": "esriFieldTypeString",
+     "alias": "Id. Tram / ID. Tramo",
+     "length": 5
+    },
+    {
+     "name": "des_tramo",
+     "type": "esriFieldTypeString",
+     "alias": "Descripció / Descripción",
+     "length": 255
+    },
+    {
+     "name": "lectura",
+     "type": "esriFieldTypeInteger",
+     "alias": "Lectura"
+    }
+   ],
+   "features": [
+    {
+     "attributes": {
+      "idtramo": "B47",
+      "des_tramo": "FUERTEVENTURA",
+      "lectura": -1
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A122",
+      "des_tramo": "GRAN VIA RAMON Y CAJAL",
+      "lectura": 2439
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A222",
+      "des_tramo": "SAGUNTO De Santa Mónica a Maximiliano Thous",
+      "lectura": 169
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A302",
+      "des_tramo": "Mª CRISTINA, AVDA.",
+      "lectura": -1
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A85",
+      "des_tramo": "CUENCA",
+      "lectura": 610
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A39",
+      "des_tramo": "AVENIDA BURJASSOT",
+      "lectura": 317
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": null,
+      "des_tramo": null,
+      "lectura": 1584
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A385",
+      "des_tramo": "CAMPOS CRESPO",
+      "lectura": 266
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A386",
+      "des_tramo": "SUECA",
+      "lectura": 72
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A209",
+      "des_tramo": "QUART",
+      "lectura": 252
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A253",
+      "des_tramo": "YECLA",
+      "lectura": 216
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A252",
+      "des_tramo": "XATIVA",
+      "lectura": -1
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A254",
+      "des_tramo": "ZAPADORES",
+      "lectura": 288
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": "A297",
+      "des_tramo": "ACCESO BARCELONA RAMAL DE SALIDA [De Paso Inferior a V-21]",
+      "lectura": 240
+     }
+    }
+   ]
+  }
+ }
+}

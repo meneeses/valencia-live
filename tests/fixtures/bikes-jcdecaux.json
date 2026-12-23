@@ -1,0 +1,428 @@
+{
+ "capturedAt": "2026-12-23T16:01:26.797Z",
+ "answers": {
+  "https://api.cyclocity.fr/contracts/valence/gbfs/v2/station_information.json": {
+   "last_updated": 1798041685,
+   "ttl": 300,
+   "version": "2.3",
+   "data": {
+    "stations": [
+     {
+      "station_id": "1",
+      "name": "_GUILLEN_DE_CASTRO",
+      "lat": 39.48001,
+      "lon": -0.38302,
+      "address": "C/GUILLEM DE CASTRO esquina con C/NA JORDANA",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 25,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "2",
+      "name": "_CALLE_SALVADOR_GINER_CALLE_MUSEO",
+      "lat": 39.479857,
+      "lon": -0.379839,
+      "address": "Salvador Giner - C. Museo",
+      "capacity": 15,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "3",
+      "name": "_PLAZA_MUSICO_LOPEZ_CHAVARRI",
+      "lat": 39.476803,
+      "lon": -0.380379,
+      "address": "Plaza del Musico López Chavarri",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 20,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "4",
+      "name": "_PLAZA_DE_LA_VIRGEN_CALLE_BAILIA",
+      "lat": 39.476715,
+      "lon": -0.375433,
+      "address": "Plaza de la Virgen - Bailía",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 25,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "5",
+      "name": "_PINTOR_LOPEZ_PZA_POETA_LLORENTE",
+      "lat": 39.476863,
+      "lon": -0.371231,
+      "address": "Plaza Poeta Llorente",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 15,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "6",
+      "name": "_GUILLEN_CASTRO_CON_CALLE_SAN_PEDRO_PASCUAL",
+      "lat": 39.472766,
+      "lon": -0.384174,
+      "address": "Guillem de Castro - San Pedro Pascual",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 15,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "7",
+      "name": "_PZA_DEL_MERCADO_TAULA_DE_CANVIS",
+      "lat": 39.47484,
+      "lon": -0.379276,
+      "address": "Plaza del Mercado - Taula de Canvis",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 19,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "272",
+      "name": "_VICENTE_LA_RODA_C_INGENIERO_FAUSTO_ELIO",
+      "lat": 39.480591,
+      "lon": -0.332281,
+      "address": "Vicente la Roda - Ingeniero Fausto Elio",
+      "capacity": 15,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "273",
+      "name": "_CALLE_MORAIRA_CALLE_DALT_DE_LA_MAR",
+      "lat": 39.450273,
+      "lon": -0.333363,
+      "address": "Moraira - Alta del Mar",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 15,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "274",
+      "name": "_MANUEL_ANDRES_CASTELL_DE_POLOP",
+      "lat": 39.448038,
+      "lon": -0.333279,
+      "address": "San Francisco de Paula - Castell de Pop",
+      "capacity": 15,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "275",
+      "name": "_CAMINO_DE_LAS_MORERAS_ESQ_RONDA_DE_NAZARET",
+      "lat": 39.452273,
+      "lon": -0.335156,
+      "address": "Moreras - Rona de Nazaret",
+      "capacity": 20,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "276",
+      "name": "_EDIFICIO_VELES_E_VENTS",
+      "lat": 39.461943,
+      "lon": -0.323856,
+      "address": "Veles e Vents",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 20,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "299",
+      "name": "LABMAD",
+      "lat": 40.448779,
+      "lon": -3.584983,
+      "address": "Borna pruebas laboratorio madrid",
+      "rental_methods": [
+       "creditcard"
+      ],
+      "capacity": 2,
+      "_is_bonus": false,
+      "_has_overflow": false
+     },
+     {
+      "station_id": "501",
+      "name": "",
+      "lat": 39.4699075,
+      "lon": -0.3762881,
+      "address": "",
+      "capacity": 0,
+      "_is_bonus": false,
+      "_has_overflow": false
+     }
+    ]
+   }
+  },
+  "https://api.cyclocity.fr/contracts/valence/gbfs/v2/station_status.json": {
+   "last_updated": 1798041686,
+   "ttl": 5,
+   "version": "2.3",
+   "data": {
+    "stations": [
+     {
+      "station_id": "1",
+      "num_bikes_available": 7,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 7
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 18,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991996
+     },
+     {
+      "station_id": "2",
+      "num_bikes_available": 3,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 3
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 12,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991953
+     },
+     {
+      "station_id": "3",
+      "num_bikes_available": 1,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 1
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 18,
+      "num_docks_disabled": 1,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1798000372
+     },
+     {
+      "station_id": "4",
+      "num_bikes_available": 6,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 6
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 18,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991983
+     },
+     {
+      "station_id": "5",
+      "num_bikes_available": 0,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 0
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 15,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991892
+     },
+     {
+      "station_id": "6",
+      "num_bikes_available": 2,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 2
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 13,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797993646
+     },
+     {
+      "station_id": "7",
+      "num_bikes_available": 6,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 6
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 13,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1798017205
+     },
+     {
+      "station_id": "272",
+      "num_bikes_available": 9,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 9
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 6,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991954
+     },
+     {
+      "station_id": "273",
+      "num_bikes_available": 11,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 11
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 4,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991894
+     },
+     {
+      "station_id": "274",
+      "num_bikes_available": 10,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 10
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 5,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797998089
+     },
+     {
+      "station_id": "275",
+      "num_bikes_available": 14,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 14
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 6,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797997897
+     },
+     {
+      "station_id": "276",
+      "num_bikes_available": 16,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 16
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 4,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1797991953
+     },
+     {
+      "station_id": "299",
+      "num_bikes_available": 2,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 2
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 0,
+      "num_docks_disabled": 0,
+      "is_installed": true,
+      "is_renting": true,
+      "is_returning": true,
+      "last_reported": 1798034110
+     },
+     {
+      "station_id": "501",
+      "num_bikes_available": 0,
+      "vehicle_types_available": [
+       {
+        "vehicle_type_id": "mechanical",
+        "count": 0
+       }
+      ],
+      "num_bikes_disabled": 0,
+      "num_docks_available": 0,
+      "num_docks_disabled": 0,
+      "is_installed": false,
+      "is_renting": false,
+      "is_returning": false,
+      "last_reported": 1779957036
+     }
+    ]
+   }
+  }
+ }
+}

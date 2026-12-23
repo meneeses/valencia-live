@@ -1,0 +1,73 @@
+/**
+ * The city in our own words. Adapters translate every provider into these types, and nothing
+ * outside src/sources knows what a provider's payload looks like.
+ */
+export interface Place {
+  id: string;
+  name: string;
+  lon: number;
+  lat: number;
+}
+
+export interface BikeStation extends Place {
+  bikes: number;
+  freeDocks: number;
+}
+
+export type TrafficState = 'fluid' | 'dense' | 'jammed' | 'closed' | 'unknown';
+
+/** Geometry is not here: it never changes, so it ships with the app (see domain/network.ts). */
+export interface TrafficSegment {
+  id: string;
+  name: string;
+  state: TrafficState;
+}
+
+export interface TrafficFlow {
+  id: string;
+  name: string;
+  vehiclesPerHour: number;
+}
+
+/** The six bands of the European Air Quality Index, 1 good to 6 extremely poor. */
+export type AirLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Measured by an instrument in the street, or estimated by a model for the whole area. */
+export type Method = 'measured' | 'modelled';
+
+export interface AirReading extends Place {
+  level: AirLevel;
+  method: Method;
+  /** Micrograms per cubic metre; null when the station does not measure it. */
+  no2: number | null;
+  pm10: number | null;
+  pm25: number | null;
+  o3: number | null;
+}
+
+export interface Weather {
+  method: Method;
+  temperatureC: number;
+  humidityPct: number;
+  windKmh: number;
+  /** Degrees the wind comes from, clockwise from north. */
+  windFromDeg: number;
+  rainMm: number;
+}
+
+export interface CarPark extends Place {
+  totalSpaces: number;
+  freeSpaces: number;
+}
+
+export interface CityData {
+  bikes: BikeStation[];
+  traffic: TrafficSegment[];
+  flow: TrafficFlow[];
+  air: AirReading[];
+  weather: Weather;
+  parking: CarPark[];
+}
+
+export type FeedId = keyof CityData;
+export const FEED_IDS: readonly FeedId[] = ['bikes', 'traffic', 'flow', 'air', 'weather', 'parking'];

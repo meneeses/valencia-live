@@ -1,0 +1,262 @@
+{
+ "capturedAt": "2026-12-23T16:01:28.660Z",
+ "answers": {
+  "https://geoportal.valencia.es/server/rest/services/OPENDATA/Trafico/MapServer/194/query?where=1%3D1&outFields=objectid%2Cnombre%2Cplazastota%2Cplazaslibr%2Cultima_mod&returnGeometry=true&outSR=4326&geometryPrecision=5&f=geojson": {
+   "type": "FeatureCollection",
+   "features": [
+    {
+     "type": "Feature",
+     "id": 634,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.35606,
+       39.47067
+      ]
+     },
+     "properties": {
+      "objectid": 634,
+      "nombre": "PARKING CHILE - AV. ARAGÓN",
+      "plazastota": 527,
+      "plazaslibr": -1,
+      "ultima_mod": 1477312106000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 635,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.3876,
+       39.46706
+      ]
+     },
+     "properties": {
+      "objectid": 635,
+      "nombre": "PARKING NAVARRO LLORENS - ABASTOS",
+      "plazastota": 391,
+      "plazaslibr": -1,
+      "ultima_mod": null
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 636,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.36539,
+       39.46789
+      ]
+     },
+     "properties": {
+      "objectid": 636,
+      "nombre": "CONDE ALTEA - SALAMANCA - CANOVAS",
+      "plazastota": 399,
+      "plazaslibr": -1,
+      "ultima_mod": null
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 637,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.33317,
+       39.46841
+      ]
+     },
+     "properties": {
+      "objectid": 637,
+      "nombre": "MARTI GRAJALES (MERCADO DEL CABAÑAL)",
+      "plazastota": 369,
+      "plazaslibr": -1,
+      "ultima_mod": null
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 638,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.37977,
+       39.46835
+      ]
+     },
+     "properties": {
+      "objectid": 638,
+      "nombre": "AVENIDA OESTE - S. AGUSTÍN - S. VICENTE",
+      "plazastota": 805,
+      "plazaslibr": -2,
+      "ultima_mod": 1685978566000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 640,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.41004,
+       39.46858
+      ]
+     },
+     "properties": {
+      "objectid": 640,
+      "nombre": "INTERIOR HOSPITAL GENERAL UNIVERSITARIO DE VALENCIA",
+      "plazastota": 263,
+      "plazaslibr": -1,
+      "ultima_mod": null
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 641,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.35554,
+       39.47944
+      ]
+     },
+     "properties": {
+      "objectid": 641,
+      "nombre": "PRIMADO REIG - A. CATALUÑA",
+      "plazastota": 603,
+      "plazaslibr": -1,
+      "ultima_mod": null
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 711,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.37553,
+       39.47402
+      ]
+     },
+     "properties": {
+      "objectid": 711,
+      "nombre": "REINA ",
+      "plazastota": 207,
+      "plazaslibr": 10,
+      "ultima_mod": 1798041667000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 710,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.38005,
+       39.4728
+      ]
+     },
+     "properties": {
+      "objectid": 710,
+      "nombre": "CENTRE HISTÒRIC-MERCAT CENTRAL",
+      "plazastota": 258,
+      "plazaslibr": 37,
+      "ultima_mod": 1798041669000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 642,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.39078,
+       39.47232
+      ]
+     },
+     "properties": {
+      "objectid": 642,
+      "nombre": "SANTA MARÍA MICAELA",
+      "plazastota": 229,
+      "plazaslibr": 24,
+      "ultima_mod": 1798041603000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 616,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.37127,
+       39.48875
+      ]
+     },
+     "properties": {
+      "objectid": 616,
+      "nombre": "PROFESOR TIERNO GALVÁN",
+      "plazastota": 375,
+      "plazaslibr": 83,
+      "ultima_mod": 1798041603000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 709,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.37987,
+       39.47122
+      ]
+     },
+     "properties": {
+      "objectid": 709,
+      "nombre": "AVINGUDA DE L’OEST",
+      "plazastota": 257,
+      "plazaslibr": 20,
+      "ultima_mod": 1798041652000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 1512,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.36722,
+       39.45161
+      ]
+     },
+     "properties": {
+      "objectid": 1512,
+      "nombre": "ROIG ARENA",
+      "plazastota": 1034,
+      "plazaslibr": 1031,
+      "ultima_mod": 1798041666000
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 613,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.36414,
+       39.47703
+      ]
+     },
+     "properties": {
+      "objectid": 613,
+      "nombre": "SEVERO OCHOA",
+      "plazastota": 371,
+      "plazaslibr": 261,
+      "ultima_mod": 1798041683000
+     }
+    }
+   ]
+  }
+ }
+}

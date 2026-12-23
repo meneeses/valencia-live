@@ -1,0 +1,105 @@
+{
+ "capturedAt": "2026-12-23T16:01:28.260Z",
+ "answers": {
+  "https://geoportal.valencia.es/server/rest/services/OPENDATA/MedioAmbiente/MapServer/157/query?where=1%3D1&outFields=nombre%2Cfecha_carg%2Cviento_dir%2Cviento_vel%2Ctemperatur%2Chumedad_re%2Cprecipitac&returnGeometry=true&outSR=4326&geometryPrecision=5&f=geojson": {
+   "type": "FeatureCollection",
+   "features": [
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.37,
+       39.48
+      ]
+     },
+     "properties": {
+      "nombre": "ESTACIÓN JARDINES DE VIVEROS",
+      "fecha_carg": 1798037400000,
+      "viento_dir": 159,
+      "viento_vel": 2.2,
+      "temperatur": 16.8,
+      "humedad_re": 32,
+      "precipitac": 0
+     }
+    },
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.35594,
+       39.31188
+      ]
+     },
+     "properties": {
+      "nombre": "ESTACIÓN ALBUFERA",
+      "fecha_carg": 1798037400000,
+      "viento_dir": 134,
+      "viento_vel": 2.8,
+      "temperatur": 14.9,
+      "humedad_re": 44,
+      "precipitac": 0
+     }
+    },
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.3333,
+       39.44853
+      ]
+     },
+     "properties": {
+      "nombre": "ESTACIÓN NAZARET",
+      "fecha_carg": 1798040400000,
+      "viento_dir": 125,
+      "viento_vel": 0.7000000000000001,
+      "temperatur": 16.7,
+      "humedad_re": 39,
+      "precipitac": 0
+     }
+    },
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.34267,
+       39.45753
+      ]
+     },
+     "properties": {
+      "nombre": "ESTACIÓN AVD. FRANCIA",
+      "fecha_carg": 1798041000000,
+      "viento_dir": 157,
+      "viento_vel": 0.2,
+      "temperatur": 13.7,
+      "humedad_re": 38,
+      "precipitac": 0
+     }
+    },
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.47,
+       39.49
+      ]
+     },
+     "properties": {
+      "nombre": "ESTACIÓN AEROPUERTO",
+      "fecha_carg": 1798037400000,
+      "viento_dir": 140,
+      "viento_vel": 3.9,
+      "temperatur": 16,
+      "humedad_re": 33,
+      "precipitac": 0
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,114 @@
+import { FEED_IDS, type CityData, type FeedId } from '../domain/model.ts';
+import { Feed, type FeedState } from '../resilience/feed.ts';
+import type { Fetch } from '../resilience/http.ts';
+import { Outages, type OutageMode } from '../resilience/outage.ts';
+import { poll, type PageVisibility, type Poller } from '../resilience/poller.ts';
+import { Source, type SourceAdapter, type SourcePolicy } from '../resilience/source.ts';
+import type { ReadingStore, StoredReading } from '../resilience/store.ts';
+import { airFromCity } from './air-city.ts';
+import { bikesFromCitybikes } from './bikes-citybikes.ts';
+import { bikesFromJcdecaux } from './bikes-jcdecaux.ts';
+import { flowFromCity } from './flow-city.ts';
+import { airFromOpenMeteo, weatherFromOpenMeteo } from './open-meteo.ts';
+import { parkingFromCity } from './parking-city.ts';
+import { trafficFromCity } from './traffic-city.ts';
+import { weatherFromCity } from './weather-city.ts';
+
+/**
+ * Three quick tries, then leave the server alone. The cooldown is short because the visitor
+ * is watching; it doubles while the source stays down, so a long outage costs one request a
+ * minute at most.
+ */
+export const POLICY: SourcePolicy = {
+  timeoutMs: 6_000,
+  retry: { attempts: 3, baseDelayMs: 600, maxDelayMs: 5_000 },
+  breaker: { failureThreshold: 3, cooldownMs: 10_000, maxCooldownMs: 60_000 },
+};
+
+interface FeedSpec<T> {
+  /** About as often as the provider publishes something new. */
+  intervalMs: number;
+  /** In order of preference. */
+  adapters: SourceAdapter<T>[];
+}
+
+export const createSpecs = (): { [Id in FeedId]: FeedSpec<CityData[Id]> } => ({
+  bikes: { intervalMs: 60_000, adapters: [bikesFromJcdecaux(), bikesFromCitybikes()] },
+  traffic: { intervalMs: 90_000, adapters: [trafficFromCity()] },
+  flow: { intervalMs: 180_000, adapters: [flowFromCity()] },
+  air: { intervalMs: 600_000, adapters: [airFromCity(), airFromOpenMeteo()] },
+  weather: { intervalMs: 600_000, adapters: [weatherFromCity(), weatherFromOpenMeteo()] },
+  parking: { intervalMs: 120_000, adapters: [parkingFromCity()] },
+});
+
+export type CityFeeds = { [Id in FeedId]: Feed<CityData[Id]> };
+export type CityState = { [Id in FeedId]: FeedState<CityData[Id]> };
+export type Snapshot = { [Id in FeedId]: StoredReading<CityData[Id]> };
+
+export interface City {
+  feeds: CityFeeds;
+  /** Breaks one source on purpose and asks for fresh data at once, so the effect is visible. */
+  unplug(sourceId: string, mode: OutageMode): void;
+  /** Only removes the fault. Recovery is left to the breaker: that is the point of the demo. */
+  plugIn(sourceId: string): void;
+  outageOf(sourceId: string): OutageMode | null;
+  /** Ends the cooldown of one source and probes it now. */
+  probe(sourceId: string): void;
+  /** Starts polling every feed; returns the function that stops it. */
+  start(page: PageVisibility): () => void;
+}
+
+export function createCity(deps: { fetch: Fetch; store: ReadingStore; loadSnapshot: () => Promise<Snapshot> }): City {
+  const outages = new Outages();
+  const specs = createSpecs();
+  const sources = new Map<string, { source: Source<unknown>; feedId: FeedId }>();
+  const pollers = new Map<FeedId, Poller>();
+
+  const build = <Id extends FeedId>(id: Id): Feed<CityData[Id]> => {
+    const spec: FeedSpec<CityData[Id]> = specs[id];
+    const list = spec.adapters.map(
+      (adapter) => new Source(adapter, outages.wrap(adapter.id, deps.fetch), POLICY, () => feed.notify()),
+    );
+    const feed: Feed<CityData[Id]> = new Feed({
+      id,
+      sources: list,
+      intervalMs: spec.intervalMs,
+      store: deps.store,
+      loadSnapshot: async () => (await deps.loadSnapshot())[id],
+    });
+    for (const source of list) sources.set(source.id, { source, feedId: id });
+    return feed;
+  };
+
+  const feeds: CityFeeds = {
+    bikes: build('bikes'),
+    traffic: build('traffic'),
+    flow: build('flow'),
+    air: build('air'),
+    weather: build('weather'),
+    parking: build('parking'),
+  };
+
+  const wake = (sourceId: string) => {
+    const entry = sources.get(sourceId);
+    if (entry) pollers.get(entry.feedId)?.wake();
+  };
+
+  return {
+    feeds,
+    unplug(sourceId, mode) {
+      outages.unplug(sourceId, mode);
+      wake(sourceId);
+    },
+    plugIn: (sourceId) => outages.plugIn(sourceId),
+    outageOf: (sourceId) => outages.modeOf(sourceId),
+    probe(sourceId) {
+      sources.get(sourceId)?.source.allowProbe();
+      wake(sourceId);
+    },
+    start(page) {
+      for (const id of FEED_IDS) pollers.set(id, poll(feeds[id], page));
+      return () => pollers.forEach((poller) => poller.stop());
+    },
+  };
+}

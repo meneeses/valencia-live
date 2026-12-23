@@ -1,0 +1,32 @@
+{
+ "capturedAt": "2026-12-23T16:01:28.173Z",
+ "answers": {
+  "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=39.47&longitude=-0.376&timeformat=unixtime&current=european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone": {
+   "latitude": 39.5,
+   "longitude": -0.39999962,
+   "generationtime_ms": 0.3191232681274414,
+   "utc_offset_seconds": 0,
+   "timezone": "GMT",
+   "timezone_abbreviation": "GMT",
+   "elevation": 23,
+   "current_units": {
+    "time": "unixtime",
+    "interval": "seconds",
+    "european_aqi": "EAQI",
+    "pm10": "μg/m³",
+    "pm2_5": "μg/m³",
+    "nitrogen_dioxide": "μg/m³",
+    "ozone": "μg/m³"
+   },
+   "current": {
+    "time": 1798041600,
+    "interval": 3600,
+    "european_aqi": 27,
+    "pm10": 6.9,
+    "pm2_5": 3.2,
+    "nitrogen_dioxide": 15.1,
+    "ozone": 68
+   }
+  }
+ }
+}

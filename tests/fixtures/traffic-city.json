@@ -1,0 +1,131 @@
+{
+ "capturedAt": "2026-12-23T16:01:27.507Z",
+ "answers": {
+  "https://geoportal.valencia.es/server/rest/services/OPENDATA/Trafico/MapServer/192/query?where=1%3D1&outFields=idtramo%2Cdenominacion%2Cestado&returnGeometry=false&outSR=4326&geometryPrecision=5&f=json": {
+   "displayFieldName": "denominacion",
+   "fieldAliases": {
+    "idtramo": "Id. Tram / Id. Tramo",
+    "denominacion": "Denominació / Denominación",
+    "estado": "Estat / Estado"
+   },
+   "fields": [
+    {
+     "name": "idtramo",
+     "type": "esriFieldTypeInteger",
+     "alias": "Id. Tram / Id. Tramo"
+    },
+    {
+     "name": "denominacion",
+     "type": "esriFieldTypeString",
+     "alias": "Denominació / Denominación",
+     "length": 254
+    },
+    {
+     "name": "estado",
+     "type": "esriFieldTypeInteger",
+     "alias": "Estat / Estado"
+    }
+   ],
+   "features": [
+    {
+     "attributes": {
+      "idtramo": 335,
+      "denominacion": "PLAÇA DEL AJUNTAMENT",
+      "estado": null
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": 336,
+      "denominacion": "MARIA CRISTINA",
+      "estado": 0
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": null,
+      "denominacion": null,
+      "estado": null
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": null,
+      "denominacion": null,
+      "estado": null
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": null,
+      "denominacion": null,
+      "estado": null
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": null,
+      "denominacion": null,
+      "estado": null
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": null,
+      "denominacion": null,
+      "estado": null
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": 540,
+      "denominacion": "Avenida de la Plata (de C./ Alcalde Reig a Av. Amado Granell Mesado)",
+      "estado": 0
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": 545,
+      "denominacion": "Calle Tres Forques (De Av. Pérez Galdós a C./ Archiduque Carlos)",
+      "estado": 0
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": 534,
+      "denominacion": "Calle de Guillem de Castro (de C./ Quart a Paseo Pechina)",
+      "estado": 0
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": 527,
+      "denominacion": "Calle Llano de Zaidia",
+      "estado": 0
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": 559,
+      "denominacion": "Calle Doctor Manuel Candela (De Av. Blasco Ibáñez a C./ Santos Justo y Pastor)",
+      "estado": 0
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": 532,
+      "denominacion": "Calle de Guillem de Castro (de C./ Játiva a Cuenca)",
+      "estado": 0
+     }
+    },
+    {
+     "attributes": {
+      "idtramo": 543,
+      "denominacion": "Avenida de la Plata (de Av. Amado Granell Mesado a C./ Alcalde Reig)",
+      "estado": 0
+     }
+    }
+   ]
+  }
+ }
+}

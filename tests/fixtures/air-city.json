@@ -1,0 +1,241 @@
+{
+ "capturedAt": "2026-12-23T16:01:27.827Z",
+ "answers": {
+  "https://geoportal.valencia.es/server/rest/services/OPENDATA/MedioAmbiente/MapServer/156/query?where=1%3D1&outFields=objectid%2Cnombre%2Cno2%2Cpm10%2Cpm25%2Co3%2Cfecha_carg%2Ccalidad_am&returnGeometry=true&outSR=4326&geometryPrecision=5&f=geojson": {
+   "type": "FeatureCollection",
+   "features": [
+    {
+     "type": "Feature",
+     "id": 12,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.32829,
+       39.46668
+      ]
+     },
+     "properties": {
+      "objectid": 12,
+      "nombre": "Dr. Lluch",
+      "no2": 29,
+      "pm10": 17,
+      "pm25": 3,
+      "o3": null,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 20,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.32853,
+       39.47439
+      ]
+     },
+     "properties": {
+      "objectid": 20,
+      "nombre": "Cabanyal",
+      "no2": 26,
+      "pm10": 9,
+      "pm25": 3,
+      "o3": null,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 21,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.40592,
+       39.46924
+      ]
+     },
+     "properties": {
+      "objectid": 21,
+      "nombre": "Olivereta",
+      "no2": 48,
+      "pm10": 16,
+      "pm25": 6,
+      "o3": null,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Razonablemente Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 22,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.40141,
+       39.45919
+      ]
+     },
+     "properties": {
+      "objectid": 22,
+      "nombre": "Patraix",
+      "no2": 22,
+      "pm10": 23,
+      "pm25": 6,
+      "o3": null,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Razonablemente Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 13,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.34299,
+       39.45783
+      ]
+     },
+     "properties": {
+      "objectid": 13,
+      "nombre": "Francia",
+      "no2": 7,
+      "pm10": 8,
+      "pm25": 2,
+      "o3": 44,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 19,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.3764,
+       39.47055
+      ]
+     },
+     "properties": {
+      "objectid": 19,
+      "nombre": "Centro",
+      "no2": 16,
+      "pm10": 4,
+      "pm25": 1,
+      "o3": null,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 14,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.39634,
+       39.4504
+      ]
+     },
+     "properties": {
+      "objectid": 14,
+      "nombre": "Boulevar Sur",
+      "no2": 3,
+      "pm10": null,
+      "pm25": null,
+      "o3": 47,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 15,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.40881,
+       39.48111
+      ]
+     },
+     "properties": {
+      "objectid": 15,
+      "nombre": "Molí del Sol",
+      "no2": 4,
+      "pm10": 9,
+      "pm25": 2,
+      "o3": 60,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Razonablemente Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 16,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.37664,
+       39.45806
+      ]
+     },
+     "properties": {
+      "objectid": 16,
+      "nombre": "Pista de Silla",
+      "no2": 28,
+      "pm10": 12,
+      "pm25": 5,
+      "o3": 41,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 17,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.3374,
+       39.47964
+      ]
+     },
+     "properties": {
+      "objectid": 17,
+      "nombre": "Universidad Politécnica",
+      "no2": 23,
+      "pm10": 5,
+      "pm25": 2,
+      "o3": 53,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Razonablemente Buena"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 18,
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -0.36965,
+       39.47964
+      ]
+     },
+     "properties": {
+      "objectid": 18,
+      "nombre": "Viveros",
+      "no2": 13,
+      "pm10": null,
+      "pm25": null,
+      "o3": 42,
+      "fecha_carg": 1798038000000,
+      "calidad_am": "Buena"
+     }
+    }
+   ]
+  }
+ }
+}
