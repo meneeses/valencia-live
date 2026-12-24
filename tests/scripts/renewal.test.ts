@@ -46,7 +46,7 @@ describe('a renewed timetable', () => {
   });
 
   it('is measured well on the files that ship with the app', () => {
-    for (const [name, lines, trips] of [['bus', 40, 5_000], ['metro', 8, 1_000], ['trains', 4, 100]] as const) {
+    for (const [name, lines, trips] of [['bus', 40, 5_000], ['metrobus', 80, 1_500], ['metro', 8, 1_000], ['trains', 4, 100]] as const) {
       const size = sizeOf(readTimetable(name), network);
       expect(size.lines.length, name).toBeGreaterThan(lines);
       expect(size.trips, name).toBeGreaterThan(trips);

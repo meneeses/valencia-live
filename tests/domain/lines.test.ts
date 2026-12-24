@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { board, everyMinutes, linesNear, linesOf, liveArrivals, nextAtStops, onTheLine, passingsAt, placeOn, stopsOf, stretch } from '../../src/domain/lines.ts';
+import { board, everyMinutes, linesNear, isMetrobus, linesOf, liveArrivals, nextAtStops, onTheLine, passingsAt, placeOn, stopsOf, stretch } from '../../src/domain/lines.ts';
 import { BusFleet } from '../../src/domain/fleet.ts';
 import type { Network, Timetable } from '../../src/domain/timetable.ts';
-import { pointOn } from '../../src/domain/track.ts';
+import { lengthOf, pointOn } from '../../src/domain/track.ts';
 import type { Fix, Vehicle } from '../../src/domain/transit.ts';
 import { network, readTimetable } from '../helpers.ts';
 
@@ -102,10 +102,10 @@ describe('what is on a line', () => {
 });
 
 describe('the real lines', () => {
-  const lines = linesOf([readTimetable('bus'), readTimetable('metro'), readTimetable('trains')], network);
+  const lines = linesOf([readTimetable('bus'), readTimetable('metrobus'), readTimetable('metro'), readTimetable('trains')], network);
 
   it('all have a direction with stops in order along their track', () => {
-    expect(lines.length).toBeGreaterThan(55);
+    expect(lines.length).toBeGreaterThan(140);
     for (const { id, directions } of lines) {
       expect(directions.length, id).toBeGreaterThan(0);
       for (const { track, stops } of directions) {
@@ -117,7 +117,7 @@ describe('the real lines', () => {
 
   it('stop where their road is: each stop lies on the drawn track', () => {
     for (const [id, track] of Object.entries(network.tracks)) {
-      if (!/^bus-.*\.0$/.test(id)) continue;
+      if (!/^(metro)?bus-.*\.0$/.test(id)) continue;
       for (const [stop, , metres] of track.stops) {
         const known = stopsOf(network).find((one) => one.bus && one.id === stop)!;
         const { x, z } = pointOn(track, metres);
@@ -132,6 +132,28 @@ describe('the real lines', () => {
     const near = linesNear(network, hospital, 400);
     expect(near.map(({ line: id }) => id)).toEqual(expect.arrayContaining(['bus-99', 'bus-64']));
     expect(near.every(({ metres }, i) => i === 0 || metres >= near[i - 1]!.metres)).toBe(true);
+  });
+
+  it('reach the towns around the city, under numbers of their own', () => {
+    const towns = { Catarroja: '180', Sagunt: '115', Paterna: '140B', Torrent: '170B', Silla: '182' };
+    for (const [town, name] of Object.entries(towns)) {
+      const line = lines.find(({ id }) => id === `metrobus-${name}`)!;
+      expect(line.directions.some(({ track, stops }) => stops.length > 5 && lengthOf(network.tracks[track]!) > 5_000), town).toBe(true);
+    }
+    const city = new Set(stopsOf(network).filter(({ lines: own }) => own.some((id) => id.startsWith('bus-'))).map(({ id }) => id));
+    expect(stopsOf(network).filter(({ lines: own, id }) => own.some(isMetrobus) && city.has(id))).toEqual([]);
+  });
+
+  it('know when their own company stops publishing, before the rest of the file', () => {
+    const two: Timetable = {
+      ...readTimetable('metrobus'),
+      from: '20270101',
+      to: '20270131',
+      patterns: ['metrobus-180.0', 'metrobus-115.0'].map((track) => ({ track, headsign: '', stops: [0, 1], times: [0, 0, 60, 60] })),
+      services: [[[0, 36_000]], [[1, 36_000]]],
+      days: { '20270104': [0, 1], '20270129': [1] },
+    };
+    expect(Object.fromEntries(linesOf([two], network).filter(({ unscheduled }) => !unscheduled).map(({ id, table: { to } }) => [id, to]))).toEqual({ 'metrobus-115': '20270131', 'metrobus-180': '20270104' });
   });
 
   it('tell the two ways of a ring road apart by the way the bus moves', () => {

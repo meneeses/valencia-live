@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { city, loadNetwork, loadPlaces, loadTerreta, memory } from '../app.ts';
 import { stationsOf, type Network } from '../domain/timetable.ts';
-import { stopsOf } from '../domain/lines.ts';
+import { isMetrobus, stopsOf } from '../domain/lines.ts';
 import type { Vehicle } from '../domain/transit.ts';
 import type { Route } from '../scene/transit.ts';
 import { todayAt } from '../domain/clock.ts';
@@ -191,9 +191,10 @@ export function App() {
     const line = next.kind === 'lines' ? next.view.id : null;
     const keeps = selection && line && [...vehicles.current, ...expected.current].some(({ id, lineId }) => id === selection.id && lineId === line);
     if (!keeps) (setSelection(null), setFollowing(null));
+    const isBus = line !== null && (line.startsWith('bus-') || isMetrobus(line));
     if (next.kind === 'trip' && !places) wantPlaces();
-    if (line?.startsWith('bus') && hidden.has('buses')) setHidden(new Set([...hidden].filter((layer) => layer !== 'buses')));
-    if (line && !line.startsWith('bus') && hidden.has('rail')) setHidden(new Set([...hidden].filter((layer) => layer !== 'rail')));
+    if (isBus && hidden.has('buses')) setHidden(new Set([...hidden].filter((layer) => layer !== 'buses')));
+    if (line && !isBus && hidden.has('rail')) setHidden(new Set([...hidden].filter((layer) => layer !== 'rail')));
     setTourStep(null);
     setSpot(null);
     setOpen(next);
@@ -534,7 +535,7 @@ export function App() {
         </footer>
         <p className="credits">
           © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://www.openmaptiles.org/">OpenMapTiles</a>,{' '}
-          <a href="https://opendata.vlci.valencia.es">Ajuntament de València</a> (CC BY 4.0), EMT, <a href="https://data.renfe.com">Renfe</a>, FGV, © AEMET, JCDecaux, <a href="https://citybik.es">CityBikes</a>,{' '}
+          <a href="https://opendata.vlci.valencia.es">Ajuntament de València</a> (CC BY 4.0), EMT, <a href="https://metgovalencia.com">Metrobús</a>, <a href="https://data.renfe.com">Renfe</a>, FGV, © AEMET, JCDecaux, <a href="https://citybik.es">CityBikes</a>,{' '}
           <a href="https://open-meteo.com">Open-Meteo</a>. <a href="https://devmeneses.com">João Meneses</a>
         </p>
       </main>
@@ -558,7 +559,7 @@ function transitEntries(network: Network, copy: Copy): Entry[] {
   const lines = Object.entries(network.lines).flatMap(([id, line]): Entry[] => {
     if (line.mode === 'longDistance') return [];
     const mode = copy.card.mode[line.mode];
-    return [{ name: `${mode} ${line.name}`, group: 'line', at: null, distance: 0, line: id, detail: line.ends?.join(' – ') ?? copy.lines.night, keys: keysOf(line.name, `${mode} ${line.name}`, `linea ${line.name}`, `line ${line.name}`, `${line.mode} ${line.name}`) }];
+    return [{ name: `${mode} ${line.name}`, group: 'line', at: null, distance: 0, line: id, detail: line.ends?.join(' – ') ?? copy.lines.night, keys: keysOf(line.name, `${mode} ${line.name}`, `linea ${line.name}`, `line ${line.name}`, `${line.mode} ${line.name}`, ...(isMetrobus(id) ? [`metrobus ${line.name}`] : [])) }];
   });
   const stops = stopsOf(network).flatMap(({ id, name, bus, x, z }): Entry[] => (bus ? [{ name, stop: id, group: 'busstop', at: { x, z }, distance: 360, keys: keysOf(name) }] : []));
   return [...lines, ...stops];

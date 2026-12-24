@@ -53,6 +53,8 @@ async function save(url, file) {
 
 await save('https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip', 'renfe.zip');
 await save('https://www.metrovalencia.es/google_transit_feed/google_transit.zip', 'metro.zip');
+// The yellow buses of the towns around the city, all six concessions of the ATMV in one file.
+await save('https://gateway.softoursistemas.com/auth/public/gtfs/atmv-publico/active', 'metrobus.zip');
 
 // The bus company's timetable is replaced every few weeks, under another name each time.
 const { value: bus } = await get('https://opendata.vlci.valencia.es/api/3/action/package_show?id=google-transit-lines-stops-bus-schedules', (body) => {

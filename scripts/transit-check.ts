@@ -12,7 +12,7 @@ const TRACKS = 'src/data/tracks.json';
 const [network, networkBefore]: Network[] = [written(TRACKS), committed(TRACKS)];
 const today = serviceDay(Date.now(), 0).key;
 let failed = false;
-for (const name of ['bus', 'metro', 'trains']) {
+for (const name of ['bus', 'metrobus', 'metro', 'trains']) {
   const path = `src/data/transit/${name}.json`;
   const [next, last]: Timetable[] = [written(path), committed(path)];
   const [size, before] = [sizeOf(next!, network!), sizeOf(last!, networkBefore!)];

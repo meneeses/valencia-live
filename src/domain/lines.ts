@@ -29,10 +29,26 @@ export interface Line {
 const NO_TIMETABLE: Timetable = { source: '', from: '', to: '', patterns: [], services: [], days: {} };
 const MODE_ORDER: TransitMode[] = ['bus', 'metro', 'tram', 'commuter', 'longDistance'];
 
+/** The yellow buses that join Valencia with the towns around it. The others are the city's own. */
+export const isMetrobus = (lineId: string | null): boolean => lineId?.startsWith('metrobus-') ?? false;
+
 /** Two runs go the same way when two stops that both make come in the same order. */
 function sameWay(a: readonly string[], b: readonly string[]): boolean | null {
   const places = a.map((stop) => b.indexOf(stop)).filter((place) => place >= 0);
   return places.length < 2 ? null : places.at(-1)! > places[0]!;
+}
+
+/**
+ * The last day of each line, where that is long before the last day of the file. The companies in
+ * one file do not all publish equally far ahead, and a line without days must not look like one
+ * without buses. Lines that only run at weekends end a few days early, and that means nothing.
+ */
+function earlyEnds(table: Timetable, network: Network): Map<string, string> {
+  const linesIn = table.services.map((runs) => new Set(runs.map(([pattern]) => network.tracks[table.patterns[pattern]!.track]?.line)));
+  const last = new Map<string, string>();
+  for (const [day, services] of Object.entries(table.days)) for (const service of services) for (const line of linesIn[service]!) if (line && day > (last.get(line) ?? '')) last.set(line, day);
+  const end = Date.parse(iso(table.to));
+  return new Map([...last].filter(([, day]) => end - Date.parse(iso(day)) > 10 * 86_400_000));
 }
 
 /** Every line with its two directions. */
@@ -46,6 +62,7 @@ export function linesOf(tables: readonly Timetable[], network: Network): Line[] 
       const id = network.tracks[track]?.line;
       if (id) byLine.set(id, [...(byLine.get(id) ?? []), i]);
     });
+    const early = earlyEnds(table, network);
     for (const [id, patterns] of byLine) {
       const line = network.lines[id];
       if (!line) continue;
@@ -75,7 +92,7 @@ export function linesOf(tables: readonly Timetable[], network: Network): Line[] 
       });
       const most = Math.max(...directions.map(({ patterns: mine }) => mine.reduce((sum, i) => sum + runs[i]!, 0)));
       // One odd run a week is not a direction of its own.
-      lines.push({ id, ...line, table, directions: directions.filter(({ patterns: mine }) => mine.reduce((sum, i) => sum + runs[i]!, 0) >= most * 0.05) });
+      lines.push({ id, ...line, table: early.has(id) ? { ...table, to: early.get(id)! } : table, directions: directions.filter(({ patterns: mine }) => mine.reduce((sum, i) => sum + runs[i]!, 0) >= most * 0.05) });
     }
   }
   const known = new Set(lines.map(({ id }) => id));

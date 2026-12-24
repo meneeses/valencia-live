@@ -43,6 +43,7 @@ npm run build        # static files in dist/, plus the function in api/
 | --- | --- | --- |
 | City buses | EMT, every bus that reports its position | Live. Usually some 25 buses, a small part of the fleet: the page says how many report |
 | City buses that do not report | EMT's official timetable | Only on the line that is open, labelled as timetable |
+| Metrobús, to the towns around the city | The transport authority's official timetable. Nobody publishes where these buses are | Only on the line that is open, labelled as timetable |
 | Cercanías | Renfe's live map, else its open GTFS-Realtime feed, else the timetable | Live with delay, live without delay, or timetable |
 | Long distance | Renfe's live map | Live |
 | Metro and tram | Metrovalencia's official timetable | Timetable, always: plain in the colour of the line, never called live |
@@ -60,7 +61,7 @@ The first screen asks one question, *where to?*, and has five shortcuts: home, w
 - **Near me** lists what leaves from the stops around you, by line and direction, with the minutes.
 - **Search** (or press `/`) knows 15,600 streets, 12,300 shops, schools, museums and other places by name or by kind, every station and stop, the lines and each vehicle on them, in Valencian, Spanish or English, with or without accents.
 - **A place** shows the next departures if it is a station, and what is around it: bikes, parking, air, traffic, stops, with the distance.
-- **Lines** lists every bus, metro, tram and commuter line. Filter it by number, or by a stop or street to see which lines go there. A line shows its route on the map, each stop with its next times and the whole day, and the vehicles on it now, each with a button to follow it. Star the ones you use.
+- **Lines** lists every bus of the city and of the towns around it, metro, tram and commuter line. Filter it by number, or by a stop or street to see which lines go there. A line shows its route on the map, each stop with its next times and the whole day, and the vehicles on it now, each with a button to follow it. Star the ones you use.
 - **Tap** any spot on the map to see what is around it, or point at your door when you plan a trip.
 - **Follow** a bus or a train from above, or ride along just behind it.
 - **Share** copies a link that opens on the same view and the same place, line or trip.
@@ -139,7 +140,7 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 
 ## Renewing the timetables
 
-`.github/workflows/renew-timetables.yml` runs every Monday, or by hand from the Actions tab. It downloads the timetables of EMT, Renfe and Metrovalencia, builds `src/data/transit/` and `src/data/tracks.json`, compares them with the current ones, and runs the tests, the typecheck and the build. If `src/data/transit/`, `src/data/tracks.json` or `src/data/network.json` changed, it opens a pull request on the branch `renew-timetables`, or updates the one still open. Nobody but you merges it, and merging publishes the site.
+`.github/workflows/renew-timetables.yml` runs every Monday, or by hand from the Actions tab. It downloads the timetables of EMT, Metrobús, Renfe and Metrovalencia, builds `src/data/transit/` and `src/data/tracks.json`, compares them with the current ones, and runs the tests, the typecheck and the build. If `src/data/transit/`, `src/data/tracks.json` or `src/data/network.json` changed, it opens a pull request on the branch `renew-timetables`, or updates the one still open. Nobody but you merges it, and merging publishes the site.
 
 The run fails, and proposes nothing, when
 
@@ -153,7 +154,7 @@ By hand, from a clean checkout:
 ```sh
 npm ci
 rm -rf .cache/transit      # files that are there are not downloaded again
-npm run transit:fetch      # about half a minute, 33 MB
+npm run transit:fetch      # about half a minute, 38 MB
 npm run transit:build
 npm run transit:check      # against the last commit
 ```
@@ -174,7 +175,8 @@ npm run transit:check      # against the last commit
 - How many cars there are follows the counters. Where each one drives is invented, and they move three times faster than life.
 - Landmarks are simplified sketches from public dimensions; ships, cranes and planes are still decoration. The walls of the castle of Sagunto follow the relief, not a survey. The trees are one in eight of the municipal inventory.
 - Bikes, traffic and parking are city services and end at its limits. The page says so outside.
-- I found no reuse terms for two sources. The [EMT layer](https://geoportal.valencia.es/server/rest/services/EMT/Seguimiento_EMT/MapServer) has an empty copyright field; the city's [open data policy](https://www.valencia.es/web/gobierno-abierto/cas/datos-abiertos/reutilizacion/politica-de-uso-datos-abiertos/politica-de-uso) is CC BY 4.0 but covers what its catalogue lists, and I did not find the layer there. Metrovalencia's [legal notice](https://www.metrovalencia.es/es/aviso-legal/) does not mention its data, and the GTFS file carries no licence. The [national access point](https://nap.transportes.gob.es/licencia-datos) has a licence for the data taken from there, which ours is not. Ask both before any commercial use.
+- I found no reuse terms for three sources. The Metrobús file is public and listed as official in the [Mobility Database](https://mobilitydatabase.org), but carries no licence. The [EMT layer](https://geoportal.valencia.es/server/rest/services/EMT/Seguimiento_EMT/MapServer) has an empty copyright field; the city's [open data policy](https://www.valencia.es/web/gobierno-abierto/cas/datos-abiertos/reutilizacion/politica-de-uso-datos-abiertos/politica-de-uso) is CC BY 4.0 but covers what its catalogue lists, and I did not find the layer there. Metrovalencia's [legal notice](https://www.metrovalencia.es/es/aviso-legal/) does not mention its data, and the GTFS file carries no licence. The [national access point](https://nap.transportes.gob.es/licencia-datos) has a licence for the data taken from there, which ours is not. Ask all three before any commercial use.
+- Buses that only serve one town and the long lines of the Generalitat beyond the metropolitan area are not here yet.
 - Renfe's live map has no published terms for reuse; the open GTFS-Realtime feed stands behind it. Either could go away.
 - Metrovalencia publishes straight lines between stations, so its trains, like Renfe's, are routed over the rails in OpenStreetMap. A few stretches at the edge of the map are still straight.
 - River and rain gauges (SAIH Júcar) are left out because the service rejects automated requests. Noise is left out: I found no live public feed.
@@ -190,6 +192,7 @@ npm run transit:check      # against the last commit
 | Valenbisi | JCDecaux, GBFS feed | Licence Ouverte |
 | Valenbisi, stand-in | [CityBikes](https://citybik.es) | No terms stated |
 | Bus timetable and routes | EMT València, [GTFS](https://opendata.vlci.valencia.es) in the city's open data portal | CC BY 4.0 |
+| Metrobús timetable and routes | [Autoritat de Transport Metropolità de València](https://metgovalencia.com), [GTFS](https://gateway.softoursistemas.com/auth/public/gtfs/atmv-publico/active) | No terms found, see limits |
 | City buses, live | EMT València, on the [city's map server](https://geoportal.valencia.es) | No terms found, see limits |
 | Trains, timetable, live feed and notices | [Renfe Data](https://data.renfe.com) | CC BY 4.0 |
 | Metro and tram timetable | [Metrovalencia (FGV)](https://www.metrovalencia.es), GTFS | No terms found, see limits |

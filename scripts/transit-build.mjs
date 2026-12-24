@@ -1,6 +1,6 @@
 // Turns timetables and routes into what the browser loads:
 //   src/data/tracks.json                  lines, where they run and where they stop, station names
-//   src/data/transit/{metro,trains,bus}.json    who leaves when, for every day the operator published
+//   src/data/transit/{metro,trains,bus,metrobus}.json    who leaves when, for every day the operator published
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { REGION, project } from './region-config.mjs';
 import { openZip } from './lib/zip.mjs';
@@ -313,16 +313,17 @@ console.log('rails that leave to the west', [...new Set(west.map(([, z]) => Math
   }
 }
 
-// ---- city buses ---------------------------------------------------------------------------
+// ---- buses of the city and of the towns around it -----------------------------------------
 
 // A line has a way out and a way back, and sometimes variants of them. Live buses do not say which
 // way they go, so both ways that make up most of the service become one track that closes on itself.
-await (async () => {
-  const zip = openZip(`${CACHE}/emt-gtfs.zip`);
+/** `stopPrefix` keeps the stops of one company apart from those of another with the same numbers. */
+async function buses(file, { name: table, source, color, stopPrefix = '', tolerance = 1.5 }) {
+  const zip = openZip(`${CACHE}/${file}`);
   // Even or odd side of the street: the map shows that better than the name.
   const tidy = (name) => name.replace(/ \((im)?parell\)/g, '').replace(/\s+/g, ' ').trim();
   const stops = new Map();
-  for await (const s of zip.rows('stops.txt')) stops.set(s.stop_id, { id: s.stop_id, name: tidy(s.stop_name), at: project(Number(s.stop_lon), Number(s.stop_lat)) });
+  for await (const s of zip.rows('stops.txt')) stops.set(s.stop_id, { id: stopPrefix + s.stop_id, name: tidy(s.stop_name), at: project(Number(s.stop_lon), Number(s.stop_lat)) });
   const routes = new Map((await collect(zip.rows('routes.txt'))).map((r) => [r.route_id, r]));
   const trips = new Map();
   for await (const t of zip.rows('trips.txt')) trips.set(t.trip_id, { service: t.service_id, shape: t.shape_id, headsign: tidy(t.trip_headsign), line: routes.get(t.route_id).route_short_name, times: [] });
@@ -334,27 +335,35 @@ await (async () => {
   const ways = new Map();
   for (const trip of trips.values()) {
     trip.times.sort((a, b) => a[0] - b[0]);
+    // Some lines go further than the map does.
+    const within = trip.times.map(([, stop]) => inside(stops.get(stop).at));
+    trip.times = trip.times.slice(Math.max(0, within.indexOf(true)), within.lastIndexOf(true) + 1);
+    if (trip.times.length < 2) continue;
     const key = `${trip.line}:${trip.times.map(([, stop]) => stop).join()}`;
     if (!ways.has(key)) ways.set(key, { line: trip.line, shape: trip.shape, stops: trip.times.map(([, stop]) => stops.get(stop)), far: trip.times.map((time) => time[4]), trips: 0 });
     trip.way = ways.get(key);
     trip.way.trips++;
   }
-  const wanted = new Map([...ways.values()].map((way) => [way.shape, way]));
+  // Two ways may share a shape, when one of them skips a stop.
+  const wanted = Map.groupBy(ways.values(), (way) => way.shape);
   for (const way of ways.values()) way.points = [];
-  for await (const p of zip.rows('shapes.txt')) wanted.get(p.shape_id)?.points.push([Number(p.shape_pt_sequence), ...project(Number(p.shape_pt_lon), Number(p.shape_pt_lat))]);
+  for await (const p of zip.rows('shapes.txt')) {
+    const point = [Number(p.shape_pt_sequence), ...project(Number(p.shape_pt_lon), Number(p.shape_pt_lat))];
+    for (const way of wanted.get(p.shape_id) ?? []) way.points.push(point);
+  }
 
   const lengthOf = (path) => path.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - path[i][0], z - path[i][1]), 0);
   for (const way of ways.values()) {
-    way.points = simplify(way.points.sort((a, b) => a[0] - b[0]).map(([, x, z]) => [x, z]), 1.5);
+    way.points = simplify(way.points.sort((a, b) => a[0] - b[0]).map(([, x, z]) => [x, z]).filter(inside), tolerance);
     way.length = lengthOf(way.points);
-    const whole = way.far.at(-1);
-    way.at = inOrder(way.points, way.stops, way.far.map((metres) => (metres / whole) * way.length));
+    const [begin, whole] = [way.far[0], way.far.at(-1) - way.far[0] || 1];
+    way.at = inOrder(way.points, way.stops, way.far.map((metres) => ((metres - begin) / whole) * way.length));
   }
 
   const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const byLine = Map.groupBy(ways.values(), (way) => way.line);
   for (const [name, all] of byLine) {
-    lines[`bus-${name}`] = { name, mode: 'bus', colors: { C8102E: 1 } };
+    lines[`${table}-${name}`] = { name, mode: 'bus', colors: { [color]: 1 } };
     const left = all.toSorted((a, b) => b.trips - a.trips);
     let serial = 0;
     while (left.length) {
@@ -367,7 +376,7 @@ await (async () => {
         left.splice(left.indexOf(next), 1);
         chain.push(next);
       }
-      const id = `bus-${name}.${serial++}`;
+      const id = `${table}-${name}.${serial++}`;
       const points = [];
       const list = [];
       let done = 0;
@@ -381,13 +390,15 @@ await (async () => {
       }
       const loops = near(points.at(-1), points[0]) < 500 && chain.length > 1;
       if (loops) points.push(points[0]);
-      tracks[id] = { line: `bus-${name}`, ...(loops && { loop: true }), points: flat(points), stops: list };
+      tracks[id] = { line: `${table}-${name}`, ...(loops && { loop: true }), points: flat(points), stops: list };
     }
   }
 
-  const runs = [...trips.values()].map(({ service, headsign, way, times }) => ({ service, number: 0, track: way.track, headsign, times: times.map(([, , arrive, leave], i) => [way.first + i, arrive, leave]) }));
-  write('bus', pack(runs, daysOf(await collect(zip.rows('calendar.txt')), await collect(zip.rows('calendar_dates.txt')))), 'EMT València');
-})();
+  const runs = [...trips.values()].filter(({ way }) => way).map(({ service, headsign, way, times }) => ({ service, number: 0, track: way.track, headsign, times: times.map(([, , arrive, leave], i) => [way.first + i, arrive, leave]) }));
+  write(table, pack(runs, daysOf(await collect(zip.rows('calendar.txt')), await collect(zip.rows('calendar_dates.txt')))), source);
+}
+await buses('emt-gtfs.zip', { name: 'bus', source: 'EMT València', color: 'C8102E' });
+await buses('metrobus.zip', { name: 'metrobus', source: 'Metrobús, Autoritat de Transport Metropolità de València', color: 'E09600', stopPrefix: 'm', tolerance: 3 });
 
 for (const file of readdirSync(CACHE).filter((name) => name.startsWith('emt-ruta-'))) {
   const name = decodeURIComponent(file.slice('emt-ruta-'.length, -'.json'.length));
@@ -426,7 +437,7 @@ for (const line of Object.values(lines)) {
   delete line.colors;
 }
 // Both ends of each line, so that it can be told from the others before anyone asks for its timetable.
-const tables = ['bus', 'metro', 'trains'].map((name) => JSON.parse(readFileSync(`src/data/transit/${name}.json`, 'utf8')));
+const tables = ['bus', 'metrobus', 'metro', 'trains'].map((name) => JSON.parse(readFileSync(`src/data/transit/${name}.json`, 'utf8')));
 for (const line of linesOf(tables, { lines, tracks, stations })) lines[line.id].ends = endsOf(line);
 
 const text = JSON.stringify({ lines, tracks, stations });

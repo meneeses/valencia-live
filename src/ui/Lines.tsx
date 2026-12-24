@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { memory } from '../app.ts';
-import { board, endsOf, everyMinutes, nextAtStops, onTheLine, passingsAt, placeOn, stretch, type Direction, type Line } from '../domain/lines.ts';
+import { board, endsOf, everyMinutes, isMetrobus, nextAtStops, onTheLine, passingsAt, placeOn, stretch, type Direction, type Line } from '../domain/lines.ts';
 import { pointOn } from '../domain/track.ts';
 import type { TransitMode, Vehicle } from '../domain/transit.ts';
 import { isPublished } from '../domain/timetable.ts';
@@ -39,7 +39,9 @@ interface Props {
   onClose: () => void;
 }
 
-const MODES: TransitMode[] = ['bus', 'metro', 'tram', 'commuter'];
+type Kind = TransitMode | 'metrobus';
+const KINDS: Kind[] = ['bus', 'metrobus', 'metro', 'tram', 'commuter'];
+const kindOf = (line: Line): Kind => (isMetrobus(line.id) ? 'metrobus' : line.mode);
 
 export function LinesPanel(props: Props) {
   const { copy, view, onClose } = props;
@@ -74,7 +76,7 @@ function readFavourites(): string[] {
 
 function AllLines({ copy, data, onView, onClose, onDraw }: Props & { data: TransitData }) {
   const [text, setText] = useState('');
-  const [mode, setMode] = useState<TransitMode | null>(null);
+  const [kind, setKind] = useState<Kind | null>(null);
   useEffect(() => onDraw(null, []), [onDraw]);
   const favourites = useMemo(readFavourites, []);
   const wanted = plain(text);
@@ -83,18 +85,18 @@ function AllLines({ copy, data, onView, onClose, onDraw }: Props & { data: Trans
   // The name of a stop finds its lines as well: that answers "which one goes to the hospital?".
   const stopNames = useMemo(() => new Map(data.lines.map((line) => [line.id, line.directions.flatMap(({ track, stops }) => stops.map((stop) => tracks[track]!.stops[stop]![1]))])), [data, tracks]);
   const shown = data.lines.flatMap((line): { line: Line; via: string | null }[] => {
-    if (mode && line.mode !== mode) return [];
+    if (kind && kindOf(line) !== kind) return [];
     if (!wanted || plain(line.name) === wanted) return [{ line, via: null }];
-    if (/^\w?\d+$/.test(wanted)) return plain(line.name).startsWith(wanted) ? [{ line, via: null }] : [];
+    if (/^\w?\d+\w?$/.test(wanted)) return plain(line.name).startsWith(wanted) ? [{ line, via: null }] : [];
     const fits = (name: string) => words.every((word) => ` ${plain(name)}`.includes(` ${word}`));
     if (line.directions.some(({ towards }) => fits(towards))) return [{ line, via: null }];
     const via = stopNames.get(line.id)!.find(fits);
     return via ? [{ line, via }] : [];
   });
-  const starred = wanted || mode ? [] : shown.filter(({ line }) => favourites.includes(line.id));
+  const starred = wanted || kind ? [] : shown.filter(({ line }) => favourites.includes(line.id));
   const groups: [string, typeof shown][] = [
     ...(starred.length ? [[copy.lines.yours, starred] as [string, typeof shown]] : []),
-    ...MODES.map((one): [string, typeof shown] => [copy.lines.modes[one], shown.filter(({ line }) => line.mode === one)]),
+    ...KINDS.map((one): [string, typeof shown] => [copy.lines.kinds[one], shown.filter(({ line }) => kindOf(line) === one)]),
   ];
   return (
     <section className="tile card lines" aria-label={copy.lines.title}>
@@ -107,9 +109,9 @@ function AllLines({ copy, data, onView, onClose, onDraw }: Props & { data: Trans
         <input type="search" value={text} placeholder={copy.lines.filter} aria-label={copy.lines.filter} onChange={(event) => setText(event.target.value)} />
       </div>
       <div className="shortcuts" role="group" aria-label={copy.lines.title}>
-        {MODES.map((one) => (
-          <button key={one} type="button" aria-pressed={mode === one} onClick={() => setMode(mode === one ? null : one)}>
-            {copy.lines.modes[one]}
+        {KINDS.map((one) => (
+          <button key={one} type="button" aria-pressed={kind === one} onClick={() => setKind(kind === one ? null : one)}>
+            {copy.lines.kinds[one]}
           </button>
         ))}
       </div>
@@ -264,7 +266,7 @@ function OneLine({ copy, state, view, chosen, following, onView, onVehicle, onDr
           })}
         </ul>
       )}
-      {line.mode === 'bus' && placed.some(({ vehicle }) => vehicle.basis === 'timetable') && <p className="source-note">{copy.lines.expectedNote}</p>}
+      {line.mode === 'bus' && placed.some(({ vehicle }) => vehicle.basis === 'timetable') && <p className="source-note">{isMetrobus(line.id) ? copy.lines.metrobusNote : copy.lines.expectedNote}</p>}
 
       <h3>{copy.lines.stops(stops.length)}</h3>
       <ol className="strip" ref={list}>

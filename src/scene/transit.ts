@@ -15,6 +15,7 @@ import {
   ShaderMaterial,
   type IUniform,
 } from 'three';
+import { isMetrobus } from '../domain/lines.ts';
 import { project } from '../domain/projection.ts';
 import type { Network } from '../domain/timetable.ts';
 import { ahead, lengthOf, pointOn, type Track } from '../domain/track.ts';
@@ -134,7 +135,7 @@ export class Transit {
 
   /** Colour of a vehicle's line, and how long the vehicle is. */
   describe(vehicle: Vehicle): { color: string; length: number } {
-    return { color: vehicle.mode === 'bus' ? '#c8102e' : this.#colorOf(vehicle.lineId), length: lengthOfStock(STOCK[vehicle.mode]) };
+    return { color: vehicle.mode === 'bus' && !isMetrobus(vehicle.lineId) ? '#c8102e' : this.#colorOf(vehicle.lineId), length: lengthOfStock(STOCK[vehicle.mode]) };
   }
 
   /** Draws a route instead of the line of the selected vehicle; null goes back to that. */
@@ -236,7 +237,7 @@ export class Transit {
       if (!shown.visible) continue;
       const { vehicle } = shown;
       const live = vehicle.basis === 'live';
-      const color = colorOf(vehicle.mode === 'bus' ? '#d8402f' : this.#colorOf(vehicle.lineId));
+      const color = colorOf(vehicle.mode === 'bus' && !isMetrobus(vehicle.lineId) ? '#d8402f' : this.#colorOf(vehicle.lineId));
       const { cars, gap } = STOCK[vehicle.mode];
       const { head, middle } = this.#meshes.get(vehicle.mode)!;
       const track = shown.trackId ? this.#network.tracks[shown.trackId] : undefined;
@@ -517,11 +518,11 @@ function createLines(network: Network, scale: IUniform<number>, groundAt: Ground
 
 /** A disc on the ground and a post with a plate at every stop: of the buses, or of everything on rails. */
 function createStations(network: Network, scale: IUniform<number>, groundAt: GroundAt, bus: boolean): Group {
-  const stations = new Map<string, { x: number; z: number; rail: boolean }>();
+  const stations = new Map<string, { x: number; z: number; sign: string }>();
   for (const track of Object.values(network.tracks)) {
     const mode = network.lines[track.line]?.mode;
     if ((mode === 'bus') !== bus) continue;
-    for (const [id, , at] of track.stops) if (!stations.has(id)) stations.set(id, { ...pointOn(track, at), rail: mode === 'commuter' || mode === 'longDistance' });
+    for (const [id, , at] of track.stops) if (!stations.has(id)) stations.set(id, { ...pointOn(track, at), sign: isMetrobus(track.line) ? '#e09600' : mode === 'commuter' || mode === 'longDistance' ? '#e2571e' : '#c4151c' });
   }
   const list = [...stations.values()];
   const disc = new InstancedMesh(
@@ -549,13 +550,12 @@ function createStations(network: Network, scale: IUniform<number>, groundAt: Gro
     list.length,
   );
   const plate = new InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
-  const [red, orange] = [new Color('#c4151c'), new Color('#e2571e')];
-  list.forEach(({ x, z, rail }, i) => {
+  list.forEach(({ x, z, sign }, i) => {
     const place = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, groundAt(x, z), z, 1];
     disc.instanceMatrix.array.set(place, i * 16);
     place[12]! += 5;
     post.instanceMatrix.array.set(place, i * 16);
-    const { r, g, b } = rail ? orange : red;
+    const { r, g, b } = new Color(sign);
     plate.setXYZ(i, r, g, b);
   });
   for (const mesh of [disc, post]) {

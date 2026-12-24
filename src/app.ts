@@ -1,6 +1,7 @@
 // A timetable names stops by their place in tracks.json, so the two must be of one age. As files with
 // a name of their own for each version they are, whatever a browser or a deploy still has lying around.
 import busUrl from './data/transit/bus.json?url';
+import metrobusUrl from './data/transit/metrobus.json?url';
 import metroUrl from './data/transit/metro.json?url';
 import trainsUrl from './data/transit/trains.json?url';
 import type { TerretaFile } from './domain/terreta.ts';
@@ -46,7 +47,7 @@ export const loadTerreta = once(() => ownFile<TerretaFile>('terreta.json'));
 export const loadTimetables = once(() => Promise.all([jsonAt<Timetable>(trainsUrl), jsonAt<Timetable>(metroUrl)]));
 
 /** The buses too. Four times the size of the others, so only for those who look at lines. */
-export const loadAllTimetables = once(async () => [...(await loadTimetables()), await jsonAt<Timetable>(busUrl)]);
+export const loadAllTimetables = once(async () => [...(await loadTimetables()), ...(await Promise.all([jsonAt<Timetable>(busUrl), jsonAt<Timetable>(metrobusUrl)]))]);
 
 const loadStreetIndex = once(() => ownFile<StreetIndex>('streets/index.json'));
 const squares = new Map<string, () => Promise<StreetSquare>>();

@@ -77,7 +77,7 @@ describe('plan', () => {
 });
 
 describe('through the real city', () => {
-  const tables = [readTimetable('bus'), readTimetable('metro'), readTimetable('trains')];
+  const tables = [readTimetable('bus'), readTimetable('metrobus'), readTimetable('metro'), readTimetable('trains')];
   const day = workingDay(...tables);
   const ten = onDay(day, '10:00');
   const web = weave(tables, network, ten);
@@ -96,6 +96,12 @@ describe('through the real city', () => {
       expect(journey.end - ten).toBeLessThan(2 * 3_600_000);
       for (const leg of journey.legs) if (leg.kind === 'ride') expect(network.tracks[leg.track]!.line).toBe(leg.lineId);
     }
+  });
+
+  it.each([['Port de Sagunt', -0.2217, 39.6597, 100], ['Catarroja', -0.4015, 39.4022, 60], ['Paterna', -0.4413, 39.5028, 60], ['Picassent', -0.4583, 39.3626, 80]] as const)('comes from %s to the centre', (_, lon, lat, minutes) => {
+    const found = journeys(web, at(lon, lat), centre, ten);
+    found.forEach(expectPossible);
+    expect(Math.min(...found.map(({ end }) => end)) - ten).toBeLessThan(minutes * 60_000);
   });
 
   it('goes to the airport by metro', () => {

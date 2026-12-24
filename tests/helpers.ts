@@ -16,7 +16,7 @@ const readJson = (path: string) => JSON.parse(readFileSync(new URL(`../${path}`,
 /** The real lines and tracks that ship with the app. */
 export const network: Network = readJson('src/data/tracks.json');
 export const loadNetwork = async () => network;
-export const readTimetable = (name: 'metro' | 'trains' | 'bus'): Timetable => readJson(`src/data/transit/${name}.json`);
+export const readTimetable = (name: 'metro' | 'trains' | 'bus' | 'metrobus'): Timetable => readJson(`src/data/transit/${name}.json`);
 
 /**
  * An ordinary working day that all of these timetables cover: the one from Tuesday to Thursday with
