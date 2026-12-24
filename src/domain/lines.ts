@@ -1,5 +1,7 @@
 import { serviceDay, runsAt, isPublished, type Network, type Timetable } from './timetable.ts';
 import { ahead, pointOn, type Track } from './track.ts';
+import { project } from './projection.ts';
+import { TOWNS } from './zones.ts';
 import { distanceAt, FORGET_MS, type TransitMode, type Vehicle } from './transit.ts';
 
 /** One way along a line, with the variants that share most of it. */
@@ -109,7 +111,7 @@ export function linesOf(tables: readonly Timetable[], network: Network): Line[] 
 export function endsOf({ directions: [first, ...others] }: Pick<Line, 'directions'>): string[] {
   if (!first?.towards) return [];
   const other = others.find(({ towards }) => towards !== first.towards && !first.also.includes(towards)) ?? others[0];
-  return other ? [first.towards, other.towards] : [first.towards];
+  return other && other.towards !== first.towards ? [first.towards, other.towards] : [first.towards];
 }
 
 function endOf(table: Timetable, network: Network, index: number): string {
@@ -329,6 +331,21 @@ export function stopsOf(network: Network): Stop[] {
   }
   stopLists.set(network, (list = [...stops.values()]));
   return list;
+}
+
+const CENTRES = TOWNS.map(({ name, lon, lat }) => ({ name, at: project(lon, lat) }));
+
+/** The towns where a line stops. The signs at the stops only name streets. */
+export function townsOf({ directions }: Pick<Line, 'directions'>, network: Network): string[] {
+  const towns = new Set<string>();
+  for (const { track, stops } of directions) {
+    for (const stop of stops) {
+      const { x, z } = pointOn(network.tracks[track]!, network.tracks[track]!.stops[stop]![2]);
+      const [nearest] = CENTRES.map(({ name, at }) => ({ name, metres: Math.hypot(at[0] - x, at[1] - z) })).sort((a, b) => a.metres - b.metres);
+      if (nearest!.metres < 1_500) towns.add(nearest!.name);
+    }
+  }
+  return [...towns];
 }
 
 export interface NearLine {

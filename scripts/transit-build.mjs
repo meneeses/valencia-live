@@ -321,12 +321,17 @@ console.log('rails that leave to the west', [...new Set(west.map(([, z]) => Math
 async function buses(file, { name: table, source, color, stopPrefix = '', tolerance = 1.5 }) {
   const zip = openZip(`${CACHE}/${file}`);
   // Even or odd side of the street: the map shows that better than the name.
-  const tidy = (name) => name.replace(/ \((im)?parell\)/g, '').replace(/\s+/g, ' ').trim();
+  const tidy = (name) => name.replace(/ \((im)?parell\)/g, '').replace(/\s+/g, ' ').trim().replace(/(\([^)]*)$/, '$1)');
   const stops = new Map();
   for await (const s of zip.rows('stops.txt')) stops.set(s.stop_id, { id: stopPrefix + s.stop_id, name: tidy(s.stop_name), at: project(Number(s.stop_lon), Number(s.stop_lat)) });
   const routes = new Map((await collect(zip.rows('routes.txt'))).map((r) => [r.route_id, r]));
   const trips = new Map();
-  for await (const t of zip.rows('trips.txt')) trips.set(t.trip_id, { service: t.service_id, shape: t.shape_id, headsign: tidy(t.trip_headsign), line: routes.get(t.route_id).route_short_name, times: [] });
+  for await (const t of zip.rows('trips.txt')) {
+    const { route_short_name: line, route_long_name: whole } = routes.get(t.route_id);
+    // A round trip is signed "clockwise"; the towns on its way say more.
+    const headsign = tidy(/^sentit /i.test(t.trip_headsign) ? whole : t.trip_headsign);
+    trips.set(t.trip_id, { service: t.service_id, shape: t.shape_id, headsign, line, times: [] });
+  }
   for await (const row of zip.rows('stop_times.txt')) {
     trips.get(row.trip_id)?.times.push([Number(row.stop_sequence), row.stop_id, seconds(row.arrival_time), seconds(row.departure_time), Number(row.shape_dist_traveled)]);
   }

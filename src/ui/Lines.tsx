@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { memory } from '../app.ts';
-import { board, endsOf, everyMinutes, isMetrobus, nextAtStops, onTheLine, passingsAt, placeOn, stretch, type Direction, type Line } from '../domain/lines.ts';
+import { board, endsOf, everyMinutes, isMetrobus, nextAtStops, onTheLine, passingsAt, placeOn, stretch, townsOf, type Direction, type Line } from '../domain/lines.ts';
 import { pointOn } from '../domain/track.ts';
 import type { TransitMode, Vehicle } from '../domain/transit.ts';
 import { isPublished } from '../domain/timetable.ts';
@@ -82,8 +82,10 @@ function AllLines({ copy, data, onView, onClose, onDraw }: Props & { data: Trans
   const wanted = plain(text);
   const words = wanted.split(' ');
   const { tracks } = data.network;
-  // The name of a stop finds its lines as well: that answers "which one goes to the hospital?".
-  const stopNames = useMemo(() => new Map(data.lines.map((line) => [line.id, line.directions.flatMap(({ track, stops }) => stops.map((stop) => tracks[track]!.stops[stop]![1]))])), [data, tracks]);
+  // Sagunt is a street of Valencia as well, but who types it means the town.
+  const inTown = useMemo(() => new Map(data.lines.map((line) => [line.id, townsOf(line, data.network)])), [data]);
+  // The name of a stop finds its lines as well: that answers "which one goes to the hospital?". So does a town.
+  const stopNames = useMemo(() => new Map(data.lines.map((line) => [line.id, [...inTown.get(line.id)!, ...line.directions.flatMap(({ track, stops }) => stops.map((stop) => tracks[track]!.stops[stop]![1]))]])), [data, inTown, tracks]);
   const shown = data.lines.flatMap((line): { line: Line; via: string | null }[] => {
     if (kind && kindOf(line) !== kind) return [];
     if (!wanted || plain(line.name) === wanted) return [{ line, via: null }];
@@ -93,10 +95,11 @@ function AllLines({ copy, data, onView, onClose, onDraw }: Props & { data: Trans
     const via = stopNames.get(line.id)!.find(fits);
     return via ? [{ line, via }] : [];
   });
+  const toTown = ({ line, via }: (typeof shown)[number]) => via !== null && inTown.get(line.id)!.includes(via);
   const starred = wanted || kind ? [] : shown.filter(({ line }) => favourites.includes(line.id));
   const groups: [string, typeof shown][] = [
     ...(starred.length ? [[copy.lines.yours, starred] as [string, typeof shown]] : []),
-    ...KINDS.map((one): [string, typeof shown] => [copy.lines.kinds[one], shown.filter(({ line }) => kindOf(line) === one)]),
+    ...KINDS.map((one): [string, typeof shown] => [copy.lines.kinds[one], shown.filter(({ line }) => kindOf(line) === one)]).sort(([, a], [, b]) => Number(b.some(toTown)) - Number(a.some(toTown))),
   ];
   return (
     <section className="tile card lines" aria-label={copy.lines.title}>
@@ -236,8 +239,8 @@ function OneLine({ copy, state, view, chosen, following, onView, onVehicle, onDr
       {ended && <p className="warning">{copy.timetableEnded([`${copy.card.mode[line.mode]} ${line.name}`])}</p>}
       {every !== null && <p className="every">{copy.lines.every(every)}</p>}
 
-      <h3>{copy.lines.running}</h3>
-      {placed.length === 0 ? (
+      {!ended && <h3>{copy.lines.running}</h3>}
+      {ended ? null : placed.length === 0 ? (
         <p className="nothing">{copy.lines.nobody}</p>
       ) : (
         <ul className="fleet">

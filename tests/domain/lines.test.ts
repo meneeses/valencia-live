@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { board, everyMinutes, linesNear, isMetrobus, linesOf, liveArrivals, nextAtStops, onTheLine, passingsAt, placeOn, stopsOf, stretch } from '../../src/domain/lines.ts';
+import { board, everyMinutes, linesNear, isMetrobus, linesOf, liveArrivals, nextAtStops, onTheLine, passingsAt, placeOn, stopsOf, stretch, townsOf } from '../../src/domain/lines.ts';
 import { BusFleet } from '../../src/domain/fleet.ts';
 import type { Network, Timetable } from '../../src/domain/timetable.ts';
 import { lengthOf, pointOn } from '../../src/domain/track.ts';
@@ -142,6 +142,13 @@ describe('the real lines', () => {
     }
     const city = new Set(stopsOf(network).filter(({ lines: own }) => own.some((id) => id.startsWith('bus-'))).map(({ id }) => id));
     expect(stopsOf(network).filter(({ lines: own, id }) => own.some(isMetrobus) && city.has(id))).toEqual([]);
+  });
+
+  it('are found by the name of a town, which no stop carries', () => {
+    const through = (town: string) => lines.filter((line) => townsOf(line, network).includes(town)).map(({ id }) => id);
+    expect(through('Catarroja')).toEqual(expect.arrayContaining(['metrobus-180', 'metrobus-181', 'commuter-C1', 'commuter-C2']));
+    expect(through('Port de Sagunt')).toEqual(expect.arrayContaining(['metrobus-115', 'metrobus-116A']));
+    expect(through('Catarroja')).not.toContain('metrobus-115');
   });
 
   it('know when their own company stops publishing, before the rest of the file', () => {
