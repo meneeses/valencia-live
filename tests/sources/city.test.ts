@@ -4,7 +4,7 @@ import { createCity, type Snapshot } from '../../src/sources/catalog.ts';
 import { loadNetwork, memoryStore, readFixture, readTimetable, type Fixture } from '../helpers.ts';
 
 /** The whole engine, wired as in the app, against recorded answers and a pulled plug. */
-const IDS = ['bikes-jcdecaux', 'bikes-citybikes', 'traffic-city', 'flow-city', 'air-city', 'air-open-meteo', 'weather-city', 'weather-open-meteo', 'parking-city', 'buses-emt', 'trains-renfe', 'trains-gtfs', 'longDistance-renfe', 'warnings-aemet'];
+const IDS = ['bikes-jcdecaux', 'bikes-citybikes', 'traffic-city', 'flow-city', 'air-city', 'air-open-meteo', 'weather-city', 'weather-open-meteo', 'parking-city', 'buses-emt', 'trains-renfe', 'trains-gtfs', 'longDistance-renfe', 'warnings-aemet', 'notices-renfe'];
 const FIXTURES: Fixture[] = IDS.map(readFixture);
 const ANSWERS = Object.assign({}, ...FIXTURES.map((fixture) => fixture.answers), {
   '/transit/metro.json': readTimetable('metro'),

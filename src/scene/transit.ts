@@ -361,18 +361,31 @@ interface Ribbon {
   offset: number;
 }
 
+const STEP_METRES = 12;
+
 /** A walk is drawn as steps, so that nobody takes it for a line. */
 function dashes(points: readonly number[]): number[][] {
   const out: number[][] = [];
+  let step: number[] = [points[0]!, points[1]!];
+  // Metres left of the step, or of the gap after it. They go on round the corners.
+  let left = STEP_METRES;
+  let walking = true;
   for (let i = 2; i < points.length; i += 2) {
-    const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
-    const length = Math.hypot(bx - ax, bz - az);
-    const count = Math.max(1, Math.round(length / 26));
-    for (let k = 0; k < count; k++) {
-      const [from, to] = [k / count, (k + 0.5) / count];
-      out.push([ax + (bx - ax) * from, az + (bz - az) * from, ax + (bx - ax) * to, az + (bz - az) * to]);
+    let [ax, az] = [points[i - 2]!, points[i - 1]!];
+    const [bx, bz] = [points[i]!, points[i + 1]!];
+    for (let length = Math.hypot(bx - ax, bz - az); length > 0.01; length = Math.hypot(bx - ax, bz - az)) {
+      const t = Math.min(1, left / length);
+      [ax, az] = [ax + (bx - ax) * t, az + (bz - az) * t];
+      left -= length * t;
+      if (walking) step.push(ax, az);
+      if (left > 0.01) continue;
+      if (walking) out.push(step);
+      else step = [ax, az];
+      walking = !walking;
+      left = STEP_METRES;
     }
   }
+  if (walking && step.length > 2) out.push(step);
   return out;
 }
 

@@ -42,7 +42,7 @@ O TypeScript só existe na compilação. A API pode mudar amanhã e o tipo conti
 
 A maioria das fontes aceita chamadas do navegador (CORS), então o navegador fala direto com elas e não há custo. A Renfe e a AEMET não aceitam. Para elas existe `api/live.ts`, sem estado e sem chave.
 
-O risco de um proxy é virar um proxy aberto, que qualquer um usa para chamar qualquer endereço (SSRF). Por isso quem chama só escolhe um nome entre quatro; a URL está fixa em `UPSTREAMS`. A função também filtra os trens da região, tem timeout, recusa outros métodos e responde com `s-maxage` e `stale-while-revalidate`, para a CDN dividir a mesma resposta entre todos. Os testes estão em `tests/api/live.test.ts`.
+O risco de um proxy é virar um proxy aberto, que qualquer um usa para chamar qualquer endereço (SSRF). Por isso quem chama só escolhe um nome entre cinco; a URL está fixa em `UPSTREAMS`. A função também filtra os trens da região, tem timeout, recusa outros métodos e responde com `s-maxage` e `stale-while-revalidate`, para a CDN dividir a mesma resposta entre todos. Os testes estão em `tests/api/live.test.ts`.
 
 Sem a função o site continua funcionando: os trens passam para o horário oficial, com a etiqueta "timetable".
 
@@ -88,7 +88,25 @@ Os prédios são desenhados antes do chão. Assim a placa de vídeo descarta o c
 
 A câmera fica atrás dele, a uma distância que depende do comprimento do veículo. O shader dos prédios e das árvores descarta os pixels dentro de um cone entre a câmera e o veículo (`GIVE_WAY`, em `src/scene/materials.ts`). Se o usuário mexe no zoom, a aproximação automática para, mas o seguimento continua.
 
-## 18. O que você mudaria ou o que é fraco aqui?
+## 18. Como o planejador e o guia funcionam?
+
+`plan` (`src/domain/journey.ts`) busca em rodadas: na primeira, aonde chego com um veículo; na segunda, com dois; até três. Tudo roda no aparelho, em milissegundos, então ninguém fica sabendo para onde a pessoa vai. "Chegar às" usa a mesma busca ao contrário: sair mais tarde nunca faz chegar mais cedo, então dá para achar a última saída possível por busca binária (`arrivingBy`).
+
+As caminhadas usam ruas de verdade: `Streets` (`src/domain/streets.ts`) é um grafo com Dijkstra, montado com quadrados de 4 km baixados só em volta da origem e do destino. Nas estações subterrâneas o caminho termina na boca do metrô, não no meio da plataforma.
+
+O guia (`src/domain/guide.ts`) é uma função pura: recebe a hora e a posição e diz o passo atual. Três regras evitam os erros comuns: nunca volta um passo, mesmo que o GPS pule; sem GPS (túnel do metrô) segue pelo horário e avisa isso; e quem pega um ônibus antes do previsto é reconhecido, porque está em cima da linha e mais longe da parada do que quando saiu.
+
+## 19. Por que a tela inicial só faz uma pergunta?
+
+A primeira versão mostrava uns 25 controles de uma vez e três caminhos para a mesma coisa. Agora há uma pergunta, "¿A dónde vas?", cinco atalhos, e o resto fica a um toque. O amarelo é só do próximo passo. As fontes da pesquisa estão no README.
+
+## 20. O que o site tem que o Google Maps não tem?
+
+"La terreta" (`src/domain/terreta.ts`): as festas do ano, as falles, fontes, banheiros, refúgios da guerra e uma palavra valenciana por dia. As datas são calculadas pelas regras (Páscoa, último domingo, dias fixos), então servem para qualquer ano sem servidor nem manutenção.
+
+Uma decisão de privacidade: os dados abertos das falles trazem o nome da fallera maior e do presidente, inclusive crianças. É público, mas não preciso disso, então o script de build descarta.
+
+## 21. O que você mudaria ou o que é fraco aqui?
 
 - Se a fonte principal trava em vez de cair, a reserva demora até uns 20 segundos para entrar, porque antes há três timeouts de 6 segundos. A saída seria uma chamada paralela depois de um ou dois segundos ("hedged request"), com mais carga sobre serviços gratuitos.
 - A cena 3D e os componentes não têm teste automatizado. O que tem teste é a lógica: resiliência, adaptadores, domínio e o arquivo da cidade.

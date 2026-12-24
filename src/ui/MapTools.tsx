@@ -6,8 +6,8 @@ import { Icon } from './Icon.tsx';
 const FLAT = 80;
 const TILTED = 28;
 
-/** Compass, tilt, zoom and the way home, for whoever does not know the gestures. */
-export function MapTools({ copy, scene, onHome, onNearMe }: { copy: Copy; scene: CityScene; onHome: () => void; onNearMe: () => void }) {
+/** Where I am, what the map shows, compass, tilt and zoom, for whoever does not know the gestures. */
+export function MapTools({ copy, scene, city, onCity, onNearMe }: { copy: Copy; scene: CityScene; city: boolean; onCity: () => void; onNearMe: () => void }) {
   const needle = useRef<SVGSVGElement>(null);
   const [flat, setFlat] = useState(false);
   useEffect(() => {
@@ -22,6 +22,12 @@ export function MapTools({ copy, scene, onHome, onNearMe }: { copy: Copy; scene:
   }, [scene]);
   return (
     <div className="map-tools" role="group" aria-label={copy.map.label}>
+      <button type="button" onClick={onNearMe} aria-label={copy.trip.me} title={copy.trip.me}>
+        <Icon name="near" />
+      </button>
+      <button type="button" aria-expanded={city} onClick={onCity} aria-label={copy.city.open} title={copy.city.open}>
+        <Icon name="layers" />
+      </button>
       <button type="button" onClick={() => scene.nudge({ from: 180 })} aria-label={copy.map.north} title={copy.map.north}>
         <svg ref={needle} className="needle" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 2.500 16 12H8z" fill="#c23626" />
@@ -31,17 +37,11 @@ export function MapTools({ copy, scene, onHome, onNearMe }: { copy: Copy; scene:
       <button type="button" className="dimension" onClick={() => scene.nudge({ pitch: flat ? TILTED : FLAT })} aria-label={flat ? copy.map.tilted : copy.map.flat} title={flat ? copy.map.tilted : copy.map.flat}>
         {flat ? '3D' : '2D'}
       </button>
-      <button type="button" onClick={() => scene.nudge({ closer: 0.6 })} aria-label={copy.map.closer} title={copy.map.closer}>
+      <button type="button" className="optional" onClick={() => scene.nudge({ closer: 0.6 })} aria-label={copy.map.closer} title={copy.map.closer}>
         <Icon name="plus" />
       </button>
-      <button type="button" onClick={() => scene.nudge({ closer: 1.65 })} aria-label={copy.map.further} title={copy.map.further}>
+      <button type="button" className="optional" onClick={() => scene.nudge({ closer: 1.65 })} aria-label={copy.map.further} title={copy.map.further}>
         <Icon name="minus" />
-      </button>
-      <button type="button" className="optional" onClick={onNearMe} aria-label={copy.search.nearMe} title={copy.search.nearMe}>
-        <Icon name="near" />
-      </button>
-      <button type="button" onClick={onHome} aria-label={copy.map.home} title={copy.map.home}>
-        <Icon name="home" />
       </button>
     </div>
   );

@@ -52,6 +52,12 @@ describe('search', () => {
     expect(first('oceanografik')).toBe('L’Oceanogràfic');
   });
 
+  it('leaves out the number of the house, which the map does not have', () => {
+    expect(first('calle colon 23')).toBe('Carrer de Colón');
+    expect(first('Carrer de Colón, 5 B')).toBe('Carrer de Colón');
+    expect(first('calle colon nº 7')).toBe('Carrer de Colón');
+  });
+
   it('finds nothing for nonsense, blanks and punctuation', () => {
     for (const text of ['zzzqx', '', '   ', '’']) expect(find(text)).toEqual([]);
   });

@@ -7,6 +7,8 @@ export interface Shared {
   open?: { layer: SharedLayer; id: string };
   /** A bus, metro or train line. */
   line?: string;
+  /** The way to a place. Without a beginning it starts where whoever opens it is. */
+  trip?: { from: { x: number; z: number } | null; to: { x: number; z: number } };
 }
 
 /** Vehicles are not here: by the time a link is opened they are somewhere else. */
@@ -18,9 +20,9 @@ const degrees = ({ x, z }: { x: number; z: number }) => {
   return `${lat.toFixed(5)},${lon.toFixed(5)}`;
 };
 
-export function toHash({ view, pin, open, line }: Shared): string {
+export function toHash({ view, pin, open, line, trip }: Shared): string {
   const from = ((Math.round(view.from) % 360) + 360) % 360;
-  return `#@${degrees(view)},${Math.round(view.distance)}m,${from},${Math.round(view.pitch)}${pin ? `&pin=${degrees(pin)}` : ''}${open ? `&open=${open.layer}:${encodeURIComponent(open.id)}` : ''}${line ? `&line=${line}` : ''}`;
+  return `#@${degrees(view)},${Math.round(view.distance)}m,${from},${Math.round(view.pitch)}${pin ? `&pin=${degrees(pin)}` : ''}${open ? `&open=${open.layer}:${encodeURIComponent(open.id)}` : ''}${line ? `&line=${line}` : ''}${trip ? `&trip=${trip.from ? degrees(trip.from) : ''}~${degrees(trip.to)}` : ''}`;
 }
 
 /** Anyone can write a link, so everything in it is checked; what makes no sense is left out. */
@@ -36,6 +38,9 @@ export function fromHash(hash: string): Shared | null {
   if (pin) shared.pin = pin;
   const [, line] = /&line=([a-z]+-\w{1,4})(?:&|$)/i.exec(hash) ?? [];
   if (line) shared.line = line;
+  const [, start, end] = /&trip=([-\d.,]*)~([-\d.,]+)/.exec(hash) ?? [];
+  const to = end && spotIn(end);
+  if (to) shared.trip = { from: start ? spotIn(start) : null, to };
   const [, layer, id] = /&open=([a-z]+):([^&]+)/.exec(hash) ?? [];
   const known = LAYERS.find((name) => name === layer);
   if (known && id) {
@@ -46,6 +51,11 @@ export function fromHash(hash: string): Shared | null {
     }
   }
   return shared;
+}
+
+function spotIn(text: string): { x: number; z: number } | null {
+  const [, lat, lon] = /^(-?[\d.]+),(-?[\d.]+)$/.exec(text) ?? [];
+  return lat && lon ? metres(lat, lon) : null;
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));

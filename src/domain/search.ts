@@ -150,8 +150,17 @@ function almost(key: string, words: readonly string[]): boolean {
   return words.every((word) => own.some((other) => other === word || (word.length >= 4 && isClose(word, other, word.length >= 8 ? 2 : 1))));
 }
 
-/** The best answers first: how well the name fits, then what sort of thing it is, then how near. */
+/** "Carrer de Colón, 23": the map has no numbers, so the street is the best answer. */
+const HOUSE_NUMBER = /^(.*?\p{L}.*?)[,\s]+(?:n[ºo.]*\s*)?\d{1,3}\s?\p{L}?$/u;
+
 export function search(entries: readonly Entry[], text: string, from: { x: number; z: number }, limit = 8): Hit[] {
+  const hits = find(entries, text, from, limit);
+  const [, street] = hits.length ? [] : (HOUSE_NUMBER.exec(text.trim()) ?? []);
+  return street ? find(entries, street, from, limit) : hits;
+}
+
+/** The best answers first: how well the name fits, then what sort of thing it is, then how near. */
+function find(entries: readonly Entry[], text: string, from: { x: number; z: number }, limit = 8): Hit[] {
   if (!plain(text)) return [];
   const metresTo = ({ at }: Entry) => (at ? Math.hypot(at.x - from.x, at.z - from.z) : null);
   const kind = kindFor(text);

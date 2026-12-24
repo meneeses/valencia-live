@@ -1,51 +1,64 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { city, loadNetwork, loadPlaces, memory } from '../app.ts';
+import { city, loadNetwork, loadPlaces, loadTerreta, memory } from '../app.ts';
 import { stationsOf, type Network } from '../domain/timetable.ts';
 import { stopsOf } from '../domain/lines.ts';
 import type { Vehicle } from '../domain/transit.ts';
 import type { Route } from '../scene/transit.ts';
 import { todayAt } from '../domain/clock.ts';
+import { readKept, wentTo, type Kept, type KeptPlace } from '../domain/kept.ts';
 import { FEED_IDS } from '../domain/model.ts';
-import { summarise } from '../domain/summary.ts';
 import { fromHash, isInModel, toHash, type SharedLayer } from '../domain/link.ts';
 import { LANDMARKS, TOWN_PLACES, ZONE_PLACES } from '../domain/places.ts';
 import { fixedEntries, keysOf, nearest, type Entry, type PlacesFile } from '../domain/search.ts';
+import { closest, spotsOf, type CitySpot, type SpotKind, type TerretaFile } from '../domain/terreta.ts';
 import type { CityScene, LayerId, Selection } from '../scene/city-scene.ts';
 import { project } from '../domain/projection.ts';
 import type { CityState } from '../sources/catalog.ts';
 import { About } from './About.tsx';
 import { useCity, useMedia, useNow } from './hooks.ts';
-import { COPY, type Copy, type Lang } from './i18n.ts';
-import { Icon, type IconName } from './Icon.tsx';
+import { COPY, LOCALES, type Copy, type Lang } from './i18n.ts';
+import { Icon } from './Icon.tsx';
 import type { LineView } from './Lines.tsx';
-import type { Point, TripView } from './Trip.tsx';
 import { LightSlider } from './LightSlider.tsx';
 import { MapTools } from './MapTools.tsx';
+import { CityPanel, Menu, NearPanel, SavePanel } from './Panels.tsx';
+import type { PlaceTools, Point } from './PlaceField.tsx';
 import { Search } from './Search.tsx';
 import { SpotCard } from './SpotCard.tsx';
-import { clock, hasExpired, Lamp, SourcesPanel } from './SourcesPanel.tsx';
+import { clock, hasExpired, SourcesPanel } from './SourcesPanel.tsx';
 import { Stage } from './Stage.tsx';
+import { TerretaPanel, type TerretaView } from './Terreta.tsx';
 import { homeView, playTour } from './tour.ts';
+import type { TripView } from './Trip.tsx';
 
 // Needs the street network, which only matters once the 3D scene is there.
 const DetailCard = lazy(async () => ({ default: (await import('./DetailCard.tsx')).DetailCard }));
 const LinesPanel = lazy(async () => ({ default: (await import('./Lines.tsx')).LinesPanel }));
 const TripPanel = lazy(async () => ({ default: (await import('./Trip.tsx')).TripPanel }));
 
-const LAYERS: LayerId[] = ['buses', 'rail', 'bikes', 'traffic', 'air', 'parking'];
-const LAYER_ICONS: Record<LayerId, IconName> = { buses: 'bus', rail: 'station', bikes: 'bikes', traffic: 'traffic', air: 'air', parking: 'parking' };
-/** The visitor's own position. It is shown to them and left out of the links they share. */
-const ME = 'me';
+
+/** On the way to somewhere these are in the way. */
+const NOT_ON_THE_WAY: LayerId[] = ['bikes', 'traffic', 'air', 'parking'];
+/** The colours of the dots, as in the panel. */
+const MARK_COLORS: Record<SpotKind, string> = { falles: '#d2461e', fonts: '#1b6fe0', banys: '#0f7f73', refugis: '#5b3a78' };
 
 /** What takes the place of the card: the lines, or the way to somewhere. */
-type Open = { kind: 'lines'; view: LineView } | { kind: 'trip'; view: TripView };
+type Open = { kind: 'lines'; view: LineView } | { kind: 'trip'; view: TripView } | { kind: 'near'; at: Point | null } | { kind: 'save'; which: 'home' | 'work' } | { kind: 'terreta'; view: TerretaView };
+type Side = 'sources' | 'city';
 const isPhone = () => !matchMedia('(min-width: 760px)').matches;
 
 const isPortrait = () => innerWidth < innerHeight;
 
+/** Asked for in the link, chosen before, or the first one of the browser that the app speaks. */
 const firstLang = (): Lang => {
   const asked = new URLSearchParams(location.search).get('lang') ?? memory.get('lang');
-  return asked === 'es' ? 'es' : 'en';
+  if (asked && asked in COPY) return asked as Lang;
+  for (const language of navigator.languages) {
+    if (/^ca\b/i.test(language)) return 'va';
+    if (/^es\b/i.test(language)) return 'es';
+    if (/^en\b/i.test(language)) return 'en';
+  }
+  return 'en';
 };
 
 export function App() {
@@ -60,10 +73,16 @@ export function App() {
   const [hidden, setHidden] = useState<ReadonlySet<LayerId>>(new Set());
   const [selection, setSelection] = useState<Selection | null>(null);
   const [spot, setSpot] = useState<Entry | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [side, setSide] = useState<Side | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [kept, setKept] = useState<Kept>(() => readKept(memory.get('kept')));
+  const [guiding, setGuiding] = useState(false);
+  /** Waits for a touch on the map. */
+  const [aiming, setAiming] = useState<((point: Point | null) => void) | null>(null);
   const [places, setPlaces] = useState<PlacesFile | 'loading' | null>(null);
   const [network, setNetwork] = useState<Network | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
+  const [terreta, setTerreta] = useState<TerretaFile | 'failed' | null>(null);
   const [note, setNote] = useState('');
   const [aboutOpen, setAboutOpen] = useState(false);
   const [tourStep, setTourStep] = useState<number | null>(null);
@@ -77,6 +96,10 @@ export function App() {
     () => [...(network ? transitEntries(network, copy) : []), ...fixedEntries(LANDMARKS, TOWN_PLACES, ZONE_PLACES, network ? stationsOf(network) : [], typeof places === 'object' ? places : null)],
     [network, copy, places],
   );
+  const keep = (next: Kept) => {
+    setKept(next);
+    memory.set('kept', JSON.stringify(next));
+  };
   const known = useRef(fixed);
   known.current = fixed;
 
@@ -92,9 +115,9 @@ export function App() {
   }, [note]);
   // What is open covers a part of the picture, so its middle moves to where it can be seen.
   const cardOpen = selection !== null || spot !== null || open !== null;
-  useEffect(() => scene.current?.setInset((wide && panelOpen ? 340 : 0) - (wide && open ? 400 : 0), !roomy && cardOpen ? innerHeight * (open && !following ? 0.5 : 0.3) : 0), [wide, roomy, panelOpen, cardOpen, open !== null, following !== null, ready]);
+  useEffect(() => scene.current?.setInset((wide && side ? 340 : 0) - (wide && open ? 400 : 0), !roomy && cardOpen && !aiming ? innerHeight * (open && !following ? 0.5 : 0.3) : 0), [wide, roomy, side !== null, aiming !== null, cardOpen, open !== null, following !== null, ready]);
   useEffect(() => {
-    document.documentElement.lang = lang;
+    document.documentElement.lang = LOCALES[lang];
     memory.set('lang', lang);
   }, [lang]);
 
@@ -104,17 +127,23 @@ export function App() {
     const shared = fromHash(location.hash);
     if (shared) {
       ready.rig.view = shared.view;
-      if (shared.line) setOpen({ kind: 'lines', view: { id: shared.line } });
+      if (shared.trip) {
+        const named = (at: { x: number; z: number }): Point => ({ name: entryAt(known.current, at).name || COPY[firstLang()].spot.here, ...at });
+        setOpen({ kind: 'trip', view: { from: shared.trip.from && named(shared.trip.from), to: named(shared.trip.to) } });
+      } else if (shared.line) setOpen({ kind: 'lines', view: { id: shared.line } });
       else if (shared.open) setSelection(shared.open);
       else if (shared.pin) setSpot(entryAt(known.current, shared.pin));
       return;
     }
-    const skip = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('notour');
+    // Once is a welcome. Every time is in the way of who wants to catch a bus.
+    const seen = memory.get('seen') !== null;
+    memory.set('seen', '1');
+    const skip = seen || matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('notour');
     if (skip) ready.rig.view = homeView(isPortrait());
     else void playTour(ready, isPortrait(), setTourStep);
   }, []);
 
-  const endTour = () => {
+  const goHome = () => {
     scene.current?.rig.stop();
     void scene.current?.fly(homeView(isPortrait()), 1.4);
   };
@@ -143,7 +172,7 @@ export function App() {
     setSpot(null);
     setFocusCard(byKeyboard);
     setFollowing(null);
-    if (next && isPhone()) setPanelOpen(false);
+    if (next && isPhone()) setSide(null);
   }, []);
 
   const follow = (id: string | null, ride = false) => {
@@ -167,10 +196,62 @@ export function App() {
     setTourStep(null);
     setSpot(null);
     setOpen(next);
-    if (isPhone()) setPanelOpen(false);
+    if (isPhone()) setSide(null);
   };
   const showLine = (view: LineView) => show({ kind: 'lines', view });
-  const showTrip = (to: Point | null) => show({ kind: 'trip', view: { from: null, to } });
+
+  /** The way to a place. Whoever has said yes to the location before starts from where they are. */
+  const showTrip = (to: Point | null) => {
+    show({ kind: 'trip', view: { from: null, to } });
+    if (to) void allowed().then((yes) => (yes ? locate() : null)).then((from) => from && setOpen((now) => (now?.kind === 'trip' && now.view.to === to && !now.view.from ? { kind: 'trip', view: { from, to } } : now)));
+  };
+  const goal = open?.kind === 'trip' && !open.view.to?.me ? open.view.to : null;
+  useEffect(() => {
+    if (goal) keep(wentTo(kept, goal));
+  }, [goal]);
+  const goKept = (which: 'home' | 'work') => {
+    const place = kept[which];
+    if (place) return showTrip(place);
+    if (!places) wantPlaces();
+    show({ kind: 'save', which });
+  };
+  const savePlace = (which: 'home' | 'work', place: KeptPlace | null) => {
+    keep({ ...kept, [which]: place, recent: kept.recent.filter((one) => !place || Math.hypot(one.x - place.x, one.z - place.z) > 30) });
+    if (place) setNote(copy.save.done);
+  };
+  const showNear = async () => {
+    if (!places) wantPlaces();
+    show({ kind: 'near', at: null });
+    const at = await locate();
+    if (!at) return;
+    setOpen((now) => (now?.kind === 'near' ? { kind: 'near', at } : now));
+    lookAt(at, 620);
+  };
+  const spotKind = open?.kind === 'terreta' ? open.view.kind : null;
+  const spots = useMemo(() => (terreta === 'failed' ? terreta : terreta && spotKind ? spotsOf(terreta, spotKind) : null), [terreta, spotKind]);
+  useEffect(() => scene.current?.setMarks(Array.isArray(spots) ? spots : [], spotKind ? MARK_COLORS[spotKind] : ''), [spots, spotKind]);
+  const showTerreta = () => {
+    show({ kind: 'terreta', view: { kind: null, chosen: null, at: fromMap() } });
+    if (typeof terreta !== 'object' || !terreta) loadTerreta().then(setTerreta, () => setTerreta('failed'));
+  };
+  const showKind = async (kind: SpotKind | null) => {
+    if (open?.kind !== 'terreta') return;
+    const { x, z } = fromMap();
+    setOpen({ kind: 'terreta', view: { kind, chosen: null, at: { x, z } } });
+    if (!kind) return;
+    // Who has said yes to the location before sees what is near them. Nobody is asked just to look around.
+    const me = (await allowed()) ? await locate() : null;
+    if (me) setOpen((now) => (now?.kind === 'terreta' && now.view.kind === kind && !now.view.chosen ? { kind: 'terreta', view: { ...now.view, at: me } } : now));
+    lookAt(me ?? { x, z }, 2_200);
+  };
+  const chooseSpot = (chosen: CitySpot) => {
+    setOpen((now) => (now?.kind === 'terreta' ? { kind: 'terreta', view: { ...now.view, chosen } } : now));
+    lookAt(chosen, 700);
+  };
+  const lookAt = (at: { x: number; z: number }, distance: number) => {
+    const rig = scene.current?.rig;
+    if (rig) void scene.current?.fly({ ...at, distance, from: rig.view.from, pitch: 42 }, 1.6);
+  };
 
   const followFromLine = (vehicle: Vehicle | null, ride = false) => {
     if (!vehicle) return (follow(null), setSelection(null));
@@ -181,9 +262,10 @@ export function App() {
   const showSpot = (entry: Entry, byKeyboard = false) => {
     pick(null, byKeyboard);
     setSpot(entry);
-    if (isPhone()) setPanelOpen(false);
+    if (isPhone()) setSide(null);
   };
 
+  const fromMapDistance = () => scene.current?.rig.view.distance ?? 1_000;
   const fromMap = useCallback(() => scene.current?.rig.view ?? { x: 0, z: 0 }, []);
 
   const goTo = (entry: Entry): void => {
@@ -195,12 +277,27 @@ export function App() {
       else at?.focus(entry.ref);
       return;
     }
+    // Whoever names a place wants to get there. A stop is where one waits, so it says what comes.
+    if (entry.at && entry.group !== 'busstop') {
+      showTrip({ name: entry.name, ...entry.at });
+      void at?.fly({ ...entry.at, distance: Math.max(900, entry.distance), from: at.rig.view.from, pitch: 36 }, 1.8);
+      return;
+    }
     showSpot(entry, true);
     void at?.fly({ ...entry.at!, distance: entry.distance, from: entry.from ?? at.rig.view.from, pitch: entry.distance < 1_100 ? 28 : 32 }, 2.2);
   };
 
   /** The first tap on the ground puts away what is open; the next one asks about that spot. */
   const onGround = (x: number, z: number) => {
+    if (aiming) {
+      if (!isInModel(x, z)) return;
+      const { name } = entryAt(known.current, { x, z });
+      return aiming({ name: name || copy.spot.here, x, z });
+    }
+    if (open?.kind === 'terreta' && Array.isArray(spots)) {
+      const [hit] = closest(spots, { x, z }, 1, Math.max(25, fromMapDistance() * 0.03));
+      if (hit) return chooseSpot(hit);
+    }
     // A long look at a line is not lost by touching the map beside it.
     if (open) return;
     if (selection || spot || tourStep !== null) return pick(null);
@@ -218,7 +315,7 @@ export function App() {
       navigator.geolocation.getCurrentPosition(
         ({ coords }) => {
           const [x, z] = project(coords.longitude, coords.latitude);
-          if (isInModel(x, z)) give('', { name: copy.near.you, x, z });
+          if (isInModel(x, z)) (scene.current?.setMe({ x, z }), give('', { name: copy.near.you, x, z, me: true }));
           else give(copy.near.outside);
         },
         () => give(copy.near.refused),
@@ -227,14 +324,50 @@ export function App() {
     });
   const nearMe = async () => {
     const me = await locate();
-    if (me) goTo({ name: me.name, group: 'poi', kind: ME, at: { x: me.x, z: me.z }, distance: 520, keys: [] });
+    if (me) lookAt(me, 520);
   };
+  const aim = (): Promise<Point | null> =>
+    new Promise((resolve) => {
+      setSide(null);
+      setAiming(() => (point: Point | null) => {
+        setAiming(null);
+        resolve(point);
+      });
+    });
+  useEffect(() => {
+    if (!aiming) return;
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && aiming(null);
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [aiming]);
+  const tools: PlaceTools = { fixed, middle: fromMap, locate, aim, kept };
+
+  // On the way the map goes along, until somebody drags it to look at something else.
+  const goesAlong = useRef(true);
+  const lastCentre = useRef<{ x: number; z: number } | null>(null);
+  const lastPlace = useRef<{ x: number; z: number } | null>(null);
+  const centre = (at: { x: number; z: number }) => {
+    lastCentre.current = at;
+    lookAt(at, 480);
+  };
+  const onPlace = useCallback((at: { x: number; z: number } | null) => {
+    lastPlace.current = at;
+    if (!at) return;
+    scene.current?.setMe(at);
+    const before = lastCentre.current;
+    if (goesAlong.current && (!before || Math.hypot(at.x - before.x, at.z - before.z) > 15)) centre(at);
+  }, []);
+  const onGuide = useCallback((on: boolean) => {
+    setGuiding(on);
+    goesAlong.current = true;
+    lastCentre.current = null;
+  }, []);
 
   const share = async () => {
     const view = scene.current?.rig.view;
     if (!view) return;
     const fixedThing = selection && selection.layer !== 'buses' && selection.layer !== 'rail' ? { layer: selection.layer as SharedLayer, id: selection.id } : null;
-    const hash = toHash({ view, ...(fixedThing && { open: fixedThing }), ...(spot?.at && spot.kind !== ME && { pin: spot.at }), ...(open?.kind === 'lines' && open.view.id && { line: open.view.id }) });
+    const hash = toHash({ view, ...(fixedThing && { open: fixedThing }), ...(spot?.at && { pin: spot.at }), ...(open?.kind === 'trip' && open.view.to && { trip: { from: open.view.from && !open.view.from.me ? open.view.from : null, to: open.view.to } }), ...(open?.kind === 'lines' && open.view.id && { line: open.view.id }) });
     history.replaceState(null, '', hash);
     try {
       if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: document.title, url: location.href });
@@ -246,6 +379,9 @@ export function App() {
       if (!(error instanceof DOMException && error.name === 'AbortError')) setNote(copy.share.failed);
     }
   };
+
+  const quiet = (open?.kind === 'trip' || open?.kind === 'lines') && side !== 'city';
+  const shownHidden = useMemo(() => (spotKind ? new Set<LayerId>([...NOT_ON_THE_WAY, 'buses', 'rail']) : quiet ? new Set([...hidden, ...NOT_ON_THE_WAY]) : hidden), [quiet, hidden, spotKind]);
 
   const closeCard = () => {
     pick(null);
@@ -262,48 +398,69 @@ export function App() {
       <Stage
         copy={copy}
         lightAt={lightAt}
-        hidden={hidden}
+        hidden={shownHidden}
         selection={selection}
-        pin={spot?.at ?? (open?.kind === 'trip' ? open.view.to : null)}
+        pin={spot?.at ?? (open?.kind === 'trip' ? open.view.to : open?.kind === 'terreta' ? open.view.chosen : null)}
         onGround={onGround}
         onReady={onReady}
         onFailed={() => setFailed(true)}
-        onSelect={pick}
-        onUserMove={() => setTourStep(null)}
+        onSelect={(next, byKeyboard) => aiming || pick(next, byKeyboard)}
+        onUserMove={() => (setTourStep(null), (goesAlong.current = false))}
         onLeaveCity={setOutside}
       />
       {!ready && <p className="loading" role="status">{failed ? copy.mapFailed : copy.loading}</p>}
 
-      <main className="overlay" data-panel={panelOpen} data-card={cardOpen} data-open={open !== null}>
-        <Headline copy={copy} state={state}>
-          <Search copy={copy} lang={lang} state={state} fixed={fixed} loading={places === 'loading'} onOpen={wantPlaces} from={fromMap} onGo={goTo} onNearMe={() => void nearMe()} />
-          <div className="ways-in">
-            <button type="button" aria-pressed={open?.kind === 'lines'} onClick={() => (open?.kind === 'lines' ? pick(null) : showLine({ id: null }))}>
-              <Icon name="bus" /> {copy.lines.open}
-            </button>
-            <button type="button" aria-pressed={open?.kind === 'trip'} onClick={() => (open?.kind === 'trip' ? pick(null) : showTrip(spot?.at ? { name: spot.name || copy.spot.here, ...spot.at } : null))}>
-              <Icon name="route" /> {copy.trip.title}
+      <main className="overlay" data-side={side} data-card={cardOpen} data-open={open !== null} data-kind={open?.kind} data-guiding={guiding} data-aiming={aiming !== null}>
+        <header className="tile headline">
+          <div className="title">
+            <h1>València</h1>
+            <Badge copy={copy} state={state} />
+            <button type="button" className="quiet menu-button" aria-expanded={menuOpen} aria-label={copy.menu.open} title={copy.menu.open} onClick={() => setMenuOpen(!menuOpen)}>
+              <Icon name="menu" />
             </button>
           </div>
-        </Headline>
+          {menuOpen && (
+            <Menu
+              copy={copy}
+              lang={lang}
+              kept={kept}
+              sources={{ live: liveFeeds, all: feedIds.length, tone: liveFeeds === 0 ? 'bad' : troubled || liveFeeds < feedIds.length ? 'warn' : 'good' }}
+              onLang={setLang}
+              onPlace={(which) => (places || wantPlaces(), show({ kind: 'save', which }))}
+              onSources={() => (isPhone() && pick(null), setSide('sources'))}
+              onShare={() => void share()}
+              onStart={() => (pick(null), goHome())}
+              onTour={() => (pick(null), scene.current && void playTour(scene.current, isPortrait(), setTourStep))}
+              onAbout={() => setAboutOpen(true)}
+              onClose={() => setMenuOpen(false)}
+            />
+          )}
+          <Search copy={copy} lang={lang} state={state} fixed={fixed} kept={kept} loading={places === 'loading'} onOpen={wantPlaces} from={fromMap} onGo={goTo} onNearMe={() => void showNear()} />
+          <div className="ways-in" role="group" aria-label={copy.home.label}>
+            {(['home', 'work'] as const).map((which) => (
+              <button key={which} type="button" onClick={() => goKept(which)}>
+                <Icon name={which} /> <span>{copy.home[which]}</span>
+              </button>
+            ))}
+            <button type="button" aria-pressed={open?.kind === 'near'} onClick={() => (open?.kind === 'near' ? pick(null) : void showNear())}>
+              <Icon name="near" /> <span>{copy.home.near}</span>
+            </button>
+            <button type="button" aria-pressed={open?.kind === 'lines'} onClick={() => (open?.kind === 'lines' ? pick(null) : showLine({ id: null }))}>
+              <Icon name="bus" /> <span>{copy.home.lines}</span>
+            </button>
+            <button type="button" aria-pressed={open?.kind === 'terreta'} onClick={() => (open?.kind === 'terreta' ? pick(null) : showTerreta())}>
+              <Icon name="terreta" /> <span>{copy.home.terreta}</span>
+            </button>
+          </div>
+          <Status copy={copy} state={state} />
+        </header>
 
-        <nav className="corner">
-          <button type="button" className="chip sources-chip" aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}>
-            <Lamp tone={liveFeeds === 0 ? 'bad' : troubled || liveFeeds < feedIds.length ? 'warn' : 'good'} />
-            <span>{copy.panel.title}</span> <b>{liveFeeds}/{feedIds.length}</b>
-          </button>
-          <button type="button" className="chip" onClick={() => void share()} aria-label={copy.share.open} title={copy.share.open}>
-            <Icon name="share" />
-          </button>
-          <button type="button" className="chip" onClick={() => setAboutOpen(true)}>
-            {copy.about.open}
-          </button>
-          <button type="button" className="chip" lang={lang === 'en' ? 'es' : 'en'} onClick={() => setLang(lang === 'en' ? 'es' : 'en')}>
-            {copy.otherLang}
-          </button>
-        </nav>
-
-        {panelOpen && <SourcesPanel copy={copy} state={state} onClose={() => setPanelOpen(false)} />}
+        {side === 'sources' && <SourcesPanel copy={copy} state={state} onClose={() => setSide(null)} />}
+        {side === 'city' && (
+          <CityPanel copy={copy} state={state} hidden={hidden} onHidden={setHidden} onClose={() => setSide(null)}>
+            <LightSlider copy={copy} now={now} chosen={chosenLight} onChange={setChosenLight} />
+          </CityPanel>
+        )}
         <Suspense>
           {open?.kind === 'lines' && (
             <LinesPanel
@@ -322,27 +479,57 @@ export function App() {
             />
           )}
           {open?.kind === 'trip' && (
-            <TripPanel copy={copy} view={open.view} fixed={fixed} middle={fromMap} locate={locate} onView={(view) => setOpen({ kind: 'trip', view })} onDraw={draw} onFrame={frame} onLine={showLine} onClose={closeCard} />
+            <TripPanel
+              copy={copy}
+              state={state}
+              view={open.view}
+              tools={tools}
+              onView={(view) => setOpen({ kind: 'trip', view })}
+              onDraw={draw}
+              onFrame={frame}
+              onLine={showLine}
+              onSee={({ name, x, z }) => {
+                const entry = entryAt(known.current, { x, z });
+                showSpot({ ...entry, name: name || entry.name, at: { x, z } });
+                lookAt({ x, z }, 700);
+              }}
+              onKeep={savePlace}
+              onShare={() => void share()}
+              onGuide={onGuide}
+              onPlace={onPlace}
+              onCentre={() => {
+                goesAlong.current = true;
+                if (lastPlace.current) centre(lastPlace.current);
+              }}
+              onClose={closeCard}
+            />
           )}
+          {open?.kind === 'near' && <NearPanel copy={copy} state={state} at={open.at} tools={tools} onAt={(at) => (setOpen({ kind: 'near', at }), lookAt(at, 620))} onLine={showLine} onClose={closeCard} />}
+          {open?.kind === 'terreta' && <TerretaPanel copy={copy} lang={lang} view={open.view} spots={spots} year={typeof terreta === 'object' && terreta ? terreta.year : 0} onKind={(kind) => void showKind(kind)} onChoose={chooseSpot} onGetThere={showTrip} onClose={closeCard} />}
+          {open?.kind === 'save' && <SavePanel copy={copy} which={open.which} kept={kept[open.which]} tools={tools} onSave={(place) => (savePlace(open.which, place), pick(null))} onClose={closeCard} />}
           {selection && !open && <DetailCard onLine={showLine} copy={copy} state={state} selection={selection} following={following} onFollow={follow} takeFocus={focusCard} onClose={closeCard} />}
         </Suspense>
         {spot && <SpotCard copy={copy} lang={lang} state={state} spot={spot} fixed={fixed} takeFocus={focusCard} network={network} onLine={showLine} onGetThere={() => showTrip({ name: spot.name || copy.spot.here, ...spot.at! })} onGo={goTo} onOpen={(next) => (pick(next, true), scene.current?.focus(next))} onClose={closeCard} />}
-        {ready && scene.current && <MapTools copy={copy} scene={scene.current} onNearMe={() => void nearMe()} onHome={() => (pick(null), endTour())} />}
+        {ready && scene.current && <MapTools copy={copy} scene={scene.current} onNearMe={() => void nearMe()} city={side === 'city'} onCity={() => (isPhone() && pick(null), setSide(side === 'city' ? null : 'city'))} />}
 
         {tourStep !== null && (
           <div className="caption" role="status">
             <p key={tourStep}>{copy.tour.steps[tourStep]}</p>
-            <button type="button" className="chip" onClick={endTour}>
+            <button type="button" className="chip" onClick={goHome}>
               {copy.tour.skip}
             </button>
           </div>
         )}
 
         <footer className="tools">
+          {aiming && (
+            <p className="outside aim" role="status">
+              {copy.aim.now}
+              <button type="button" onClick={() => aiming(null)}>{copy.aim.cancel}</button>
+            </p>
+          )}
           {note && <p className="outside" role="status">{note}</p>}
           {outside && !note && !open && tourStep === null && <p className="outside" role="status">{copy.outside}</p>}
-          <Layers copy={copy} hidden={hidden} buses={state.buses.reading?.data.length ?? 0} onChange={setHidden} />
-          <LightSlider copy={copy} now={now} chosen={chosenLight} onChange={setChosenLight} />
         </footer>
         <p className="credits">
           © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://www.openmaptiles.org/">OpenMapTiles</a>,{' '}
@@ -351,20 +538,19 @@ export function App() {
         </p>
       </main>
 
-      {aboutOpen && (
-        <About
-          copy={copy}
-          onClose={() => setAboutOpen(false)}
-          onTour={() => {
-            setAboutOpen(false);
-            pick(null);
-            if (scene.current) void playTour(scene.current, isPortrait(), setTourStep);
-          }}
-        />
-      )}
+      {aboutOpen && <About copy={copy} onClose={() => setAboutOpen(false)} />}
     </>
   );
 }
+
+/** Whether the browser gives the position without a question. */
+const allowed = async (): Promise<boolean> => {
+  try {
+    return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted';
+  } catch {
+    return false;
+  }
+};
 
 /** Lines and bus stops, for the search. */
 function transitEntries(network: Network, copy: Copy): Entry[] {
@@ -383,28 +569,20 @@ function entryAt(entries: readonly Entry[], at: { x: number; z: number }): Entry
   return near('station', 60) ?? near('landmark', 90) ?? near('busstop', 14) ?? near('poi', 30) ?? { name: '', group: 'poi', at, distance: 420, keys: [] };
 }
 
-function Headline({ copy, state, children }: { copy: Copy; state: CityState; children: React.ReactNode }) {
-  const { bikes, traffic, air, weather } = state;
-  const text = useMemo(
-    () => copy.summary(summarise({ bikes: bikes.reading?.data, traffic: traffic.reading?.data, air: air.reading?.data })),
-    [copy, bikes.reading, traffic.reading, air.reading],
-  );
+/** Whether what is on the map comes from now. */
+function Badge({ copy, state }: { copy: Copy; state: CityState }) {
+  const badge = FEED_IDS.some((id) => state[id].reading?.origin === 'live') ? 'tagline' : warningFor(copy, state) ? 'notLive' : 'joining';
+  return <em data-badge={badge}>{copy[badge]}</em>;
+}
+
+/** Only what somebody has to know before they go: old data, and the official weather warnings. */
+function Status({ copy, state }: { copy: Copy; state: CityState }) {
   const warning = warningFor(copy, state);
-  const badge = FEED_IDS.some((id) => state[id].reading?.origin === 'live') ? 'tagline' : warning ? 'notLive' : 'joining';
-  const tried = FEED_IDS.every((id) => !state[id].refreshing);
   return (
-    <header className="tile headline">
-      <h1>
-        València <em data-badge={badge}>{copy[badge]}</em>
-      </h1>
-      {children}
-      <div role="status">
-        {warning && <p className="warning">{warning}</p>}
-        <p className="summary">{text || (tried ? copy.noData : copy.connecting)}</p>
-      </div>
+    <div className="status">
+      <div role="status">{warning && <p className="warning">{warning}</p>}</div>
       <Warnings copy={copy} state={state} />
-      {weather.reading && <p className="weather">{copy.weather(weather.reading.data.temperatureC, weather.reading.data.windKmh)}</p>}
-    </header>
+    </div>
   );
 }
 
@@ -440,36 +618,4 @@ function warningFor(copy: Copy, state: CityState): string | null {
 const sinceWhen = (timeMs: number, lang: string) => (Date.now() - timeMs < 12 * 3_600_000 ? clock(timeMs, false) : longDate(timeMs, lang));
 
 const longDate = (timeMs: number, lang: string) =>
-  new Date(timeMs).toLocaleString(lang === 'es' ? 'es-ES' : 'en-GB', { timeZone: 'Europe/Madrid', dateStyle: 'long', timeStyle: 'short' });
-
-function Layers({ copy, hidden, buses, onChange }: { copy: Copy; hidden: ReadonlySet<LayerId>; buses: number; onChange: (hidden: ReadonlySet<LayerId>) => void }) {
-  return (
-    <fieldset className="tile layers">
-      <legend className="visually-hidden">{copy.layers.title}</legend>
-      {LAYERS.map((layer) => {
-        const legend = layer === 'buses' ? copy.legend.buses(buses) : copy.legend[layer];
-        return (
-        <label key={layer} title={legend} data-layer={layer}>
-          <input
-            type="checkbox"
-            checked={!hidden.has(layer)}
-            onChange={(event) => {
-              const next = new Set(hidden);
-              if (event.target.checked) next.delete(layer);
-              else next.add(layer);
-              onChange(next);
-            }}
-          />
-          <i aria-hidden="true">
-            <Icon name={LAYER_ICONS[layer]} />
-          </i>
-          <span>
-            {copy.layers[layer]}
-            <small>{legend}</small>
-          </span>
-        </label>
-        );
-      })}
-    </fieldset>
-  );
-}
+  new Date(timeMs).toLocaleString(lang, { timeZone: 'Europe/Madrid', dateStyle: 'long', timeStyle: 'short' });

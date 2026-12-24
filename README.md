@@ -4,7 +4,7 @@
 
 ![The model by day](docs/day.png)
 
-A 3D model of Valencia and its metropolitan area, in the browser, showing what is going on now: buses and trains on their lines, bikes per station, traffic, air, weather and parking, lit by the real position of the sun. It reaches from Sagunto in the north to the Albufera in the south, and inland to Torrent, Paterna and Bétera. Search any street, shop, stop or line, or tap the map, and it says what is around: the next trains, the nearest bikes, the air. Every data source has a plug you can pull, to watch the breaker open, the fallback take over and the page say how old its data is.
+Say where you want to go, and it takes you there by bus, metro, tram, train, Valenbisi or on foot, step by step, over a 3D model of Valencia that shows what is going on now: buses and trains on their lines, bikes per station, traffic, air, weather and parking, lit by the real position of the sun. It reaches from Sagunto in the north to the Albufera in the south, and inland to Torrent, Paterna and Bétera. In Valencian, Spanish and English. Every data source has a plug you can pull, to watch the breaker open, the fallback take over and the page say how old its data is.
 
 | By night | Following a train |
 | --- | --- |
@@ -13,6 +13,8 @@ A 3D model of Valencia and its metropolitan area, in the browser, showing what i
 | ![Search](docs/search.png) | ![Trains fall back to the timetable](docs/unplugged.png) |
 | **A line: its route, its times, what is on it now** | **How to get there** |
 | ![Line 95](docs/line.png) | ![A trip](docs/trip.png) |
+| **La terreta: feasts, falles, fountains** | **On a phone** |
+| ![La terreta](docs/terreta.png) | ![A trip on a phone](docs/mobile-trip.png) |
 | **The whole region** | **Catarroja, Massanassa and the dry bed between them** |
 | ![Region](docs/region.png) | ![Catarroja](docs/catarroja.png) |
 
@@ -49,13 +51,20 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 
 ## Finding your way
 
+The first screen asks one question, *where to?*, and has five shortcuts: home, work, what leaves near me, the lines, and *la terreta*. The rest is one touch away: the menu, and what the map shows.
+
+- **Trips** start from where you are or from any place, leaving now, at a time, or to **arrive by** a time. Each option says what it is good for: quickest, less walking, no change, Valenbisi (with the bikes and free docks of this moment) or on foot. Walks follow the real streets, by name, and end at the doors of the metro. An option also shows the next departures if you miss it, what Renfe says about its lines, and a button that opens the same trip in Google Maps.
+- **Start** guides you through one step at a time: walk, wait, ride with the stops that are left, get off at the next one (it shakes and beeps), and arrived. It follows your position, and goes by the timetable where there is none, as in the tunnels of the metro. The screen has to stay on.
+- **La terreta** is the part for those who live here, and what a general map does not have: the next feast and how many days are left, the 345 falles with the motto and the artist of their monument, 800 drinking fountains, the toilets in the parks, the air-raid shelters of the Civil War, the water court on Thursdays, and a Valencian word a day.
+- **Home and work** are one touch, once you have said where they are. They stay on the device.
+- **Near me** lists what leaves from the stops around you, by line and direction, with the minutes.
 - **Search** (or press `/`) knows 15,600 streets, 12,300 shops, schools, museums and other places by name or by kind, every station and stop, the lines and each vehicle on them, in Valencian, Spanish or English, with or without accents.
 - **A place** shows the next departures if it is a station, and what is around it: bikes, parking, air, traffic, stops, with the distance.
 - **Lines** lists every bus, metro, tram and commuter line. Filter it by number, or by a stop or street to see which lines go there. A line shows its route on the map, each stop with its next times and the whole day, and the vehicles on it now, each with a button to follow it. Star the ones you use.
-- **Get there** plans a trip between two places by bus, metro, tram, train and foot, now or at a time you choose, with up to three rides.
-- **Tap** any spot on the map for the same, or use "near me".
+- **Tap** any spot on the map to see what is around it, or point at your door when you plan a trip.
 - **Follow** a bus or a train from above, or ride along just behind it.
-- **Share** copies a link that opens on the same view and the same place or line.
+- **Share** copies a link that opens on the same view and the same place, line or trip.
+- **Install** it from the browser's menu. It then opens without a connection too, with the last timetables it has seen; live data needs a connection.
 - **Play** runs the light of a whole day.
 
 ## How it works
@@ -79,14 +88,18 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 | `src/domain/` | The normalised model, tracks and timetables, matching buses between answers, the one-line summary, the sun. |
 | `src/scene/` | The region in three.js: chunks, facades, landmarks, vehicles, light. |
 | `api/` | One stateless function that passes on the feeds a browser may not read. |
-| `src/ui/` | React components and copy in English and Spanish. |
+| `src/ui/` | React components and copy in Valencian, Spanish and English. |
 | `scripts/` | Builds the region from map tiles and the lines from GTFS, records fixtures, checks the live providers. |
 
 ## Decisions and trade-offs
 
-**The browser talks to the providers directly wherever they allow it.** That costs nothing to host. The price: every visitor makes their own requests, and a provider that drops CORS breaks us. Renfe and AEMET do not allow it, so they go through `api/live.ts`. That function knows four fixed addresses and never takes one from the caller, keeps only what lies in the region, answers within a deadline, and lets the hosting share each answer for a few seconds, so a thousand visitors cost Renfe one request.
+**The browser talks to the providers directly wherever they allow it.** That costs nothing to host. The price: every visitor makes their own requests, and a provider that drops CORS breaks us. Renfe and AEMET do not allow it, so they go through `api/live.ts`. That function knows five fixed addresses and never takes one from the caller, keeps only what lies in the region, answers within a deadline, and lets the hosting share each answer for a few seconds, so a thousand visitors cost Renfe one request.
 
-**No Google Maps.** Its transit data needs a billing account, and I found no sign that it exposes where vehicles are. The operators' own feeds do, without a key.
+**Our own planner, with Google Maps as the way out.** Its transit data needs a billing account, and I found no sign that it exposes where vehicles are. The operators' own feeds do, without a key. A plain link opens the trip there for whoever prefers it or needs a door number; it is the only thing here that sends a trip anywhere, and only when you touch it.
+
+**A site for the city, not a second Google Maps.** The trip is a service; the reason to come back is the rest. The open data on the falles also holds the names of each fallera major and president, children among them. The build leaves those out (`scripts/terreta-build.mjs`).
+
+**One question first.** The first version showed some 25 controls at once and three ways to look for the same thing. What helped to decide: [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) and [bottom sheets](https://www.nngroup.com/articles/bottom-sheet/) by Nielsen Norman Group, and two critiques of Citymapper by students of the Pratt Institute ([one](https://ixd.prattsi.org/2026/09/design-critique-citymapper/), [two](https://ixd.prattsi.org/2026/02/design-critique-citymapper-ios-app/)), which name what goes wrong on the way: a step that stays lit after boarding, no end to the trip, the wrong door of a station. Saffron is the colour of the one thing to do next, and of nothing else that can be touched.
 
 **A timetable is not a position.** Nobody publishes where the metro is. The timetable fills that gap, but it looks different on the map, says "timetable" on its card, and has a mark of its own in the panel.
 
@@ -110,7 +123,7 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 
 **The search never leaves the browser.** The index of streets and places is one file, made from the same map tiles (`npm run places:build`), and downloaded, some 350 KB, when the search box is first touched. What you type, and where you are if you press "near me", is sent to nobody. A shared link holds the view and the place that you picked. It never marks where you are, but if the map is showing that area, so does the link.
 
-**The trip planner runs in the browser.** It searches the published timetables in rounds, one ride more each time, and takes milliseconds, so no server learns where you go. It does not know about delays, traffic or closed stops, and walking is a straight line plus a margin.
+**The trip planner runs in the browser.** It searches the published timetables in rounds, one ride more each time, and takes milliseconds, so no server learns where you go. The streets for the walks come from the same map tiles (`npm run streets:build`), in squares of four kilometres that load around both ends of a trip, some 150 KB each at most. It does not know about delays, traffic or closed stops; a bus that is seen on its way is shown next to the time of the timetable.
 
 **Nothing may flicker.** Windows, tiles and stripes are smaller than a pixel from far away. The shader computes how much of each pixel they cover instead of taking a sample, the shadow map only moves by whole texels, and new blocks fade in over the simple ones before those go. Measured over the same slow camera moves, 57 to 78 percent less of the picture jumps than before.
 
@@ -122,10 +135,14 @@ A live vehicle is matched to the shape of its line and moves along it. Between t
 
 ## Tests
 
-Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), an ended timetable, the lines and their directions, trips with changes, the search (accents, typos, kinds, lines), what is around a place, shared links, tracks, the proxy, the relief under the streets, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
+Vitest, with fake timers and answers recorded from the real providers: breaker transitions, retry timing, fallback and recovery, stale labels, schema drift, the mapping of every adapter, the summary, the sun against known values, bus parsing and matching, positions from the timetable (after midnight, on holidays, across the clock change of the season, past its last day), an ended timetable, the lines and their directions, trips with changes, arriving by a time, bikes, walks through the streets, the guide from door to door, the feasts of the year, what leaves near a place, the search (accents, typos, kinds, lines), what is around a place, shared links, tracks, the proxy, the relief under the streets, the choice of chunks, and the region files themselves. The scene and the components have no automated tests; they were checked by hand in Edge. `npm run check:live` is kept out of the suite because a provider's bad day is not a bug here.
 
 ## Limits
 
+- The map has no house numbers. A search for one finds its street; point at the door on the map if the street is long.
+- The guide cannot speak to a locked phone. On an iPhone it beeps but does not shake, because Safari does not let pages do that.
+- The feasts are worked out from their rules (Easter, last Sunday, fixed days), not from a published programme, so a date that is moved one year will be wrong here. `npm run terreta:build` renews the falles after each March.
+- Nobody publishes disruptions of EMT or Metrovalencia in a form that I found, so only Renfe's notices are tied to a trip. EMT's own arrival estimates are not open either.
 - The light slider moves the sun only. There is no history: the data is always the latest.
 - The city says the traffic state is refreshed every three minutes. It gives no time for it, so the age shown is that of the answer.
 - Air stations publish hourly. The stand-in for air and weather is a model, not a measurement, and is labelled.
@@ -142,18 +159,19 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 
 | Data | Source | Licence |
 | --- | --- | --- |
-| Buildings, streets, parks | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://www.openmaptiles.org/), served by [OpenFreeMap](https://openfreemap.org) | ODbL, CC BY 4.0 |
+| Buildings, streets, walks, metro entrances, parks | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://www.openmaptiles.org/), served by [OpenFreeMap](https://openfreemap.org) | ODbL, CC BY 4.0 |
 | Traffic, vehicle counts, parking, air, weather, trees | [Ajuntament de València](https://opendata.vlci.valencia.es) | CC BY 4.0 |
+| Falles, fountains, toilets, shelters | [Ajuntament de València](https://opendata.vlci.valencia.es) | CC BY 4.0 |
 | Valenbisi | JCDecaux, GBFS feed | Licence Ouverte |
 | Valenbisi, stand-in | [CityBikes](https://citybik.es) | No terms stated |
 | Bus timetable and routes | EMT València, [GTFS](https://opendata.vlci.valencia.es) in the city's open data portal | CC BY 4.0 |
 | City buses, live | EMT València, on the [city's map server](https://geoportal.valencia.es) | No terms found, see limits |
-| Trains, timetable and live feed | [Renfe Data](https://data.renfe.com) | CC BY 4.0 |
+| Trains, timetable, live feed and notices | [Renfe Data](https://data.renfe.com) | CC BY 4.0 |
 | Metro and tram timetable | [Metrovalencia (FGV)](https://www.metrovalencia.es), GTFS | No terms found, see limits |
 | Weather warnings | © [AEMET](https://www.aemet.es/es/nota_legal) | Reuse with attribution |
 | Hills | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM, EU-DEM, IGN) | Open, with attribution |
 | Air and weather, stand-in | [Open-Meteo](https://open-meteo.com), CAMS | CC BY 4.0, free for non-commercial use |
 
-`public/region/`, `public/places.json`, `public/transit/`, `src/data/tracks.json` and `src/data/network.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
+`public/region/`, `public/places.json`, `public/terreta.json`, `public/streets/`, `public/transit/`, `src/data/tracks.json` and `src/data/network.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
 
 The code is MIT. Made by [João Meneses](https://devmeneses.com) ([GitHub](https://github.com/meneeses)).

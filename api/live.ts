@@ -1,11 +1,12 @@
 /**
- * The only server code of the project: a stateless proxy for three public services that do not
+ * The only server code of the project: a stateless proxy for public services that do not
  * let browsers read them directly (they send no CORS headers).
  *
  *   GET /api/live?feed=cercanias        positions and delays of commuter trains
  *   GET /api/live?feed=cercanias-gtfs   the same trains from the official open feed, no delays
  *   GET /api/live?feed=long-distance    positions and delays of long-distance trains
  *   GET /api/live?feed=warnings         official weather warnings
+ *   GET /api/live?feed=notices          what Renfe says about its lines and stations here
  *
  * It fetches a fixed list of addresses and never one that the caller supplies. The answers are
  * cut down to the area of the model, so a browser downloads two kilobytes instead of 120.
@@ -27,6 +28,10 @@ const MAX_BYTES = 3_000_000;
 const AREA = { west: -0.75, south: 39.15, east: -0.1, north: 39.85 };
 /** The area's coast and first towns; the rest of the community is not in the model. */
 const WARNING_ZONES = ['Litoral norte de Valencia', 'Litoral sur de Valencia', 'Interior norte de Valencia'];
+
+/** Commuter lines of València, and the stations around it, by the codes that Renfe uses. */
+const OUR_RAILWAY = { route: /^40T\w*?(C\d)$/, stop: /^6[456]\d{3}$/ };
+const NOTICE_LENGTH = 700;
 
 const inArea = (lat: unknown, lon: unknown): boolean =>
   typeof lat === 'number' && typeof lon === 'number' && lat > AREA.south && lat < AREA.north && lon > AREA.west && lon < AREA.east;
@@ -71,6 +76,24 @@ export const UPSTREAMS: Record<string, Upstream> = {
     trim(body) {
       const { all, list } = rows(body, 'trenes');
       return { at: all.fechaActualizacion ?? null, trains: list.filter((t) => inArea(t.latitud, t.longitud)).map((t) => pick(t, LONG_DISTANCE)) };
+    },
+  },
+  notices: {
+    url: 'https://gtfsrt.renfe.com/alerts.json',
+    freshFor: 180,
+    trim(body) {
+      const { all, list } = rows(body, 'entity');
+      const notices = list.flatMap(({ id, alert }) => {
+        const about: Record<string, string>[] = alert?.informedEntity ?? [];
+        const lines = [...new Set(about.flatMap(({ routeId }) => OUR_RAILWAY.route.exec(routeId ?? '')?.[1] ?? []))];
+        const stops = [...new Set(about.flatMap(({ stopId }) => (OUR_RAILWAY.stop.test(stopId ?? '') ? [stopId] : [])))];
+        const texts: Record<string, string>[] = alert?.descriptionText?.translation ?? [];
+        const said = (language: string) => texts.find((one) => one.language === language)?.text?.trim().slice(0, NOTICE_LENGTH) ?? null;
+        if ((!lines.length && !stops.length) || !(said('es') ?? texts[0]?.text)) return [];
+        const { start = null, end = null } = alert.activePeriod?.[0] ?? {};
+        return [{ id, lines, stops, es: said('es') ?? texts[0]!.text!.slice(0, NOTICE_LENGTH), va: said('ca') ?? texts[1]?.text?.trim().slice(0, NOTICE_LENGTH) ?? null, start, end }];
+      });
+      return { at: (all.header as { timestamp?: string } | undefined)?.timestamp ?? null, notices };
     },
   },
   warnings: {

@@ -10,6 +10,7 @@ import { airFromCity } from './air-city.ts';
 import { bikesFromCitybikes } from './bikes-citybikes.ts';
 import { bikesFromJcdecaux } from './bikes-jcdecaux.ts';
 import { busesFromEmt } from './buses-emt.ts';
+import { noticesFromRenfe } from './notices-renfe.ts';
 import { flowFromCity } from './flow-city.ts';
 import { airFromOpenMeteo, weatherFromOpenMeteo } from './open-meteo.ts';
 import { parkingFromCity } from './parking-city.ts';
@@ -64,6 +65,7 @@ export const createSpecs = ({ api, base, loadNetwork }: SpecOptions): { [Id in F
   longDistance: { intervalMs: 30_000, adapters: api ? [longDistanceFromRenfe(api, loadNetwork)] : [] },
   metro: { intervalMs: 120_000, adapters: [metroFromTimetable(base, loadNetwork)] },
   warnings: { intervalMs: 900_000, adapters: api ? [warningsFromAemet(api)] : [] },
+  notices: { intervalMs: 300_000, adapters: api ? [noticesFromRenfe(api, loadNetwork)] : [] },
 });
 
 export type CityFeeds = { [Id in FeedId]: Feed<CityData[Id]> };
@@ -122,6 +124,7 @@ export function createCity(deps: { fetch: Fetch; store: ReadingStore; loadSnapsh
     longDistance: build('longDistance'),
     metro: build('metro'),
     warnings: build('warnings'),
+    notices: build('notices'),
   };
 
   const wake = (sourceId: string) => {

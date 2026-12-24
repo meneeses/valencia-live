@@ -73,6 +73,16 @@ export interface Warning {
   to: number;
 }
 
+/** What the railway says about a line or a station, in its own words. */
+export interface Notice {
+  id: string;
+  /** "C1", and names of stations as in the timetable. */
+  lines: string[];
+  stops: string[];
+  es: string;
+  va: string | null;
+}
+
 export interface CityData {
   bikes: BikeStation[];
   traffic: TrafficSegment[];
@@ -85,9 +95,10 @@ export interface CityData {
   longDistance: Vehicle[];
   metro: Vehicle[];
   warnings: Warning[];
+  notices: Notice[];
 }
 
 export type FeedId = keyof CityData;
 export const FEED_IDS: readonly FeedId[] = [
-  'buses', 'trains', 'longDistance', 'metro', 'bikes', 'traffic', 'flow', 'parking', 'air', 'weather', 'warnings',
+  'buses', 'trains', 'longDistance', 'metro', 'bikes', 'traffic', 'flow', 'parking', 'air', 'weather', 'warnings', 'notices',
 ];

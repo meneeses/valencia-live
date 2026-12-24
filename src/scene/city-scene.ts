@@ -18,6 +18,12 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Points,
+  PointsMaterial,
+  CanvasTexture,
+  SRGBColorSpace,
 } from 'three';
 import type { CityData } from '../domain/model.ts';
 import type { SunPosition } from '../domain/sun.ts';
@@ -86,6 +92,8 @@ export class CityScene {
   readonly #signs: Signs;
   readonly #halo: Mesh;
   readonly #pin: Group;
+  readonly #me: Group;
+  readonly #marks = createMarks();
   readonly #trafficShown = { value: 1 };
   readonly #size = new Vector2(1, 1);
   readonly #resize: ResizeObserver;
@@ -151,8 +159,11 @@ export class CityScene {
     this.#halo.visible = false;
     this.#halo.renderOrder = 10;
     this.#pin = createPin();
+    this.#me = createMe();
     this.#scene.add(
       this.#pin,
+      this.#me,
+      this.#marks,
       this.#region.group,
       this.#ribbons.mesh,
       createLandmarks(base.hills.near),
@@ -296,6 +307,24 @@ export class CityScene {
     if (at) this.#pin.position.set(at.x, this.#groundAt(at.x, at.z), at.z);
   }
 
+  /** Many places of one kind, as dots that keep their size on the screen. */
+  setMarks(spots: readonly { x: number; z: number }[], color: string): void {
+    const points = this.#marks;
+    points.visible = spots.length > 0;
+    if (!points.visible) return;
+    points.geometry.dispose();
+    points.geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(spots.flatMap(({ x, z }) => [x, this.#groundAt(x, z) + 1, z]), 3));
+    points.material.map?.dispose();
+    points.material.map = dotTexture(color);
+    points.material.needsUpdate = true;
+  }
+
+  /** The visitor's own place: a dot on the ground, as on every map that people know. */
+  setMe(at: { x: number; z: number } | null): void {
+    this.#me.visible = at !== null;
+    if (at) this.#me.position.set(at.x, this.#groundAt(at.x, at.z) + 0.6, at.z);
+  }
+
   /** Travels with a bus or a train until the visitor drags the map away; from above, or riding just behind it. */
   follow(id: string, onEnd: () => void, ride = false): void {
     const at = () => this.#transit?.positionOf(id) ?? null;
@@ -392,6 +421,7 @@ export class CityScene {
     this.#dials.tick();
     this.#moveHalo();
     if (this.#pin.visible) this.#pin.scale.setScalar(MathUtils.clamp(this.rig.camera.position.distanceTo(this.#pin.position) * 0.05, 6, 1_500));
+    if (this.#me.visible) this.#me.scale.setScalar(MathUtils.clamp(this.rig.camera.position.distanceTo(this.#me.position) * 0.0085, 2, 300));
     this.#aimShadows(distance);
     this.#renderer.render(this.#scene, this.rig.camera);
     const selected = isVehicle(this.#selected) && this.#transit?.positionOf(this.#selected.id);
@@ -615,6 +645,41 @@ const isVehicle = (selection: Selection | null): selection is Selection => selec
 const HALO = new Color('#fff6dc');
 
 /** A saffron needle, one unit high, drawn over everything: it marks a place, and is not a thing in the city. */
+function createMe(): Group {
+  const me = new Group();
+  for (const [i, [radius, color]] of ([[1.5, '#ffffff'], [1.05, '#1b6fe0']] as const).entries()) {
+    const disc = new Mesh(new SphereGeometry(radius, 28, 12).scale(1, 0.35, 1), new MeshBasicMaterial({ color, depthTest: false, toneMapped: false, fog: false }));
+    disc.renderOrder = 9 + i;
+    disc.position.y = i * 0.12;
+    me.add(disc);
+  }
+  me.visible = false;
+  return me;
+}
+
+function createMarks(): Points<BufferGeometry, PointsMaterial> {
+  const marks = new Points(new BufferGeometry(), new PointsMaterial({ size: 15 * Math.min(2, devicePixelRatio), sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
+  marks.frustumCulled = false;
+  marks.renderOrder = 8;
+  marks.visible = false;
+  return marks;
+}
+
+function dotTexture(color: string): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const draw = canvas.getContext('2d')!;
+  for (const [radius, fill] of [[31, '#fffdf8'], [22, color]] as const) {
+    draw.fillStyle = fill;
+    draw.beginPath();
+    draw.arc(32, 32, radius, 0, 7);
+    draw.fill();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
 function createPin(): Group {
   const paint = (color: string) => new MeshBasicMaterial({ color, depthTest: false, toneMapped: false, fog: false });
   const parts = [

@@ -1,4 +1,5 @@
 import { startsBetween } from './lines.ts';
+import type { Path, Reach, Streets } from './streets.ts';
 import type { Network, Timetable } from './timetable.ts';
 import { pointOn } from './track.ts';
 
@@ -14,6 +15,24 @@ export interface Walk {
   metres: number;
   start: number;
   end: number;
+  /** The streets to take, once somebody has looked them up. */
+  path?: Path;
+}
+
+export interface Dock extends Spot {
+  id: string;
+  name: string;
+}
+
+/** On a bike of the city, from one station to another. */
+export interface Cycle {
+  kind: 'bike';
+  from: Dock & { bikes: number };
+  to: Dock & { freeDocks: number };
+  metres: number;
+  start: number;
+  end: number;
+  path?: Path;
 }
 
 export interface Ride {
@@ -29,8 +48,10 @@ export interface Ride {
   end: number;
 }
 
+export type Leg = Walk | Ride | Cycle;
+
 export interface Journey {
-  legs: (Walk | Ride)[];
+  legs: Leg[];
   start: number;
   end: number;
 }
@@ -44,6 +65,9 @@ const LONG_WALK_METRES = 2_400;
 const BETWEEN_STOPS_METRES = 300;
 /** To get off, look around and be there before the next one leaves. */
 const CHANGE_MS = 90_000;
+/** Whoever wants to walk less gets off nearer. */
+const SHORT_WALK_METRES = 350;
+const MOST_WALK_METRES = 2_600;
 const HORIZON_MS = 4 * 3_600_000;
 const MOST_RIDES = 3;
 
@@ -51,6 +75,8 @@ const walkMetres = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z) * DETO
 const walkMs = (metres: number) => (metres / WALK_MS) * 1000;
 
 interface Stop extends Spot {
+  /** Where one can go in, for stations that are under the ground. */
+  doors: Spot[];
   near: { stop: number; metres: number }[];
 }
 
@@ -72,7 +98,7 @@ export interface Web {
   ways: Way[];
 }
 
-export function weave(tables: readonly Timetable[], network: Network, now: number): Web {
+export function weave(tables: readonly Timetable[], network: Network, now: number, doors: Record<string, readonly number[]> = {}): Web {
   const stops: Stop[] = [];
   const numbers = new Map<string, number>();
   const ways: Way[] = [];
@@ -82,17 +108,19 @@ export function weave(tables: readonly Timetable[], network: Network, now: numbe
     for (const [index, list] of starts) {
       const pattern = table.patterns[index]!;
       const track = network.tracks[pattern.track]!;
+      const { mode } = network.lines[track.line]!;
       ways.push({
         lineId: track.line,
         track: pattern.track,
         towards: pattern.headsign || track.stops[pattern.stops.at(-1)!]![1],
         places: pattern.stops,
         stops: pattern.stops.map((place) => {
-          const [id, , at] = track.stops[place]!;
+          const [id, name, at] = track.stops[place]!;
           const key = `${operator}:${id}`;
           if (!numbers.has(key)) {
             const { x, z } = pointOn(track, at);
-            numbers.set(key, stops.push({ x, z, near: [] }) - 1);
+            const own = mode === 'metro' || mode === 'tram' ? (doors[name] ?? []) : [];
+            numbers.set(key, stops.push({ x, z, near: [], doors: pairs(own) }) - 1);
           }
           return numbers.get(key)!;
         }),
@@ -113,6 +141,36 @@ export function weave(tables: readonly Timetable[], network: Network, now: numbe
   return { stops, ways };
 }
 
+const pairs = (flat: readonly number[]): Spot[] => flat.flatMap((x, i) => (i % 2 ? [] : [{ x, z: flat[i + 1]! }]));
+
+/** How far each stop is from where one leaves and from where one goes, and by which door. */
+export interface Footing {
+  from: (Foot | null)[];
+  to: (Foot | null)[];
+  /** All the way on foot. */
+  direct: number | null;
+}
+interface Foot {
+  metres: number;
+  at: Spot;
+}
+
+/** By the streets when they are known, and with a straight line and a margin when they are not. */
+export function footing({ stops }: Web, from: Spot, to: Spot, ground: { from: Reach; to: Reach } | null, reach = TO_STOP_METRES): Footing {
+  const measure = (place: Spot, streets: Reach | undefined) =>
+    stops.map((stop): Foot | null => {
+      let best: Foot | null = null;
+      for (const at of stop.doors.length ? stop.doors : [stop]) {
+        if (Math.hypot(at.x - place.x, at.z - place.z) > reach) continue;
+        const metres = streets ? streets.metresTo(at) : walkMetres(place, at);
+        if (metres !== null && metres <= reach * DETOUR && (!best || metres < best.metres)) best = { metres, at };
+      }
+      return best;
+    });
+  const direct = ground ? ground.from.metresTo(to) : walkMetres(from, to);
+  return { from: measure(from, ground?.from), to: measure(to, ground?.to), direct: direct !== null && direct <= MOST_WALK_METRES ? direct : null };
+}
+
 type Step = { by: 'start' } | { by: 'foot'; from: number; metres: number } | { by: 'ride'; way: Way; run: number; board: number; leave: number };
 interface Reached {
   at: number;
@@ -124,22 +182,21 @@ interface Reached {
  * of rides, if one more ride gets there clearly sooner. It works in rounds: after round n it
  * knows how soon every stop can be reached with n rides.
  */
-export function plan({ stops, ways }: Web, from: Spot, to: Spot, now: number, reach = TO_STOP_METRES): Journey[] {
-  const straight = walkMetres(from, to);
+export function plan({ stops, ways }: Web, from: Spot, to: Spot, now: number, feetTo: Footing = footing({ stops, ways }, from, to, null)): Journey[] {
   const found: Journey[] = [];
   let goal = Infinity;
-  if (straight < 2_600) {
-    const end = now + walkMs(straight);
-    found.push({ legs: [{ kind: 'walk', from, to, metres: straight, start: now, end }], start: now, end });
+  if (feetTo.direct !== null) {
+    const end = now + walkMs(feetTo.direct);
+    found.push({ legs: [{ kind: 'walk', from, to, metres: feetTo.direct, start: now, end }], start: now, end });
     goal = end;
   }
   const best = new Array<number>(stops.length).fill(Infinity);
   // `rides[n]` is how a stop was reached by vehicle, `feet[n]` by walking on from another one.
   const rides: Map<number, Reached>[] = [new Map()];
   const feet: Map<number, Reached>[] = [new Map()];
-  stops.forEach((stop, i) => {
-    if (Math.hypot(stop.x - from.x, stop.z - from.z) > reach) return;
-    const at = now + walkMs(walkMetres(from, stop));
+  feetTo.from.forEach((foot, i) => {
+    if (!foot) return;
+    const at = now + walkMs(foot.metres);
     rides[0]!.set(i, { at, step: { by: 'start' } });
     best[i] = at;
   });
@@ -180,9 +237,9 @@ export function plan({ stops, ways }: Web, from: Spot, to: Spot, now: number, re
     }
     let last: number | null = null;
     for (const [stop, { at }] of ridden) {
-      const spot = stops[stop]!;
-      if (Math.hypot(spot.x - to.x, spot.z - to.z) > reach) continue;
-      const end = at + walkMs(walkMetres(spot, to));
+      const foot = feetTo.to[stop];
+      if (!foot) continue;
+      const end = at + walkMs(foot.metres);
       // One more change has to be worth it.
       if (end < goal - (found.length ? 3 * 60_000 : 0) && (last === null || end < goal)) [goal, last] = [end, stop];
     }
@@ -192,10 +249,10 @@ export function plan({ stops, ways }: Web, from: Spot, to: Spot, now: number, re
   return found;
 
   function trace(stop: number, round: number): Journey {
-    const legs: (Walk | Ride)[] = [];
+    const legs: Leg[] = [];
     const arrived = rides[round]!.get(stop)!.at;
-    const out = walkMetres(stops[stop]!, to);
-    legs.push({ kind: 'walk', from: stops[stop]!, to, metres: out, start: arrived, end: arrived + walkMs(out) });
+    const { metres: out, at: exit } = feetTo.to[stop]!;
+    legs.push({ kind: 'walk', from: exit, to, metres: out, start: arrived, end: arrived + walkMs(out) });
     let here = stop;
     let reached: Reached = rides[round]!.get(stop)!;
     for (;;) {
@@ -218,9 +275,9 @@ export function plan({ stops, ways }: Web, from: Spot, to: Spot, now: number, re
       reached = !byRide || (onFoot && onFoot.at < byRide.at) ? onFoot! : byRide;
     }
     // No need to leave home before the first one comes.
-    const metres = walkMetres(from, stops[here]!);
+    const { metres, at: entrance } = feetTo.from[here]!;
     const first = legs[0]!.start;
-    legs.unshift({ kind: 'walk', from, to: stops[here]!, metres, start: first - walkMs(metres), end: first });
+    legs.unshift({ kind: 'walk', from, to: entrance, metres, start: first - walkMs(metres), end: first });
     return { legs, start: legs[0]!.start, end: legs.at(-1)!.end };
   }
 }
@@ -235,25 +292,175 @@ function firstFrom(sorted: readonly number[], from: number): number | null {
   return sorted[low] ?? null;
 }
 
-/** What to offer: the quickest ways now, and the same question again for whoever misses the first one. */
-export function journeys(web: Web, from: Spot, to: Spot, now: number, most = 4): Journey[] {
-  const isRide = ({ legs }: Journey) => legs.some(({ kind }) => kind === 'ride');
-  let reach = TO_STOP_METRES;
-  let first = plan(web, from, to, now);
-  if (!first.length) first = plan(web, from, to, now, (reach = LONG_WALK_METRES));
-  const riding = first.filter(isRide);
-  const quickest = riding.toSorted((a, b) => a.end - b.end)[0];
-  const later = quickest ? plan(web, from, to, quickest.start + 60_000, reach).filter(isRide) : [];
+const isRide = ({ legs }: Journey) => legs.some(({ kind }) => kind === 'ride');
+const ridesIn = ({ legs }: Journey) => legs.filter(({ kind }) => kind === 'ride').length;
+
+/** The streets around both ends, when they have been loaded. */
+export type Ground = (reach: number) => { from: Reach; to: Reach };
+
+export const groundOf = (streets: Streets, from: Spot, to: Spot): Ground => {
+  const known = new Map<number, { from: Reach; to: Reach }>();
+  return (reach) => {
+    if (!known.has(reach)) known.set(reach, { from: streets.from(from, reach), to: streets.from(to, reach) });
+    return known.get(reach)!;
+  };
+};
+
+/** Close by first. Where no stop is near, further. */
+function plannerFor(web: Web, from: Spot, to: Spot, ground: Ground | null) {
+  const feet = (reach: number) => footing(web, from, to, ground?.(Math.max(MOST_WALK_METRES, reach * DETOUR)) ?? null, reach);
+  let near = feet(TO_STOP_METRES);
+  if (!near.from.some(Boolean) || !near.to.some(Boolean)) near = feet(LONG_WALK_METRES);
+  const less = feet(SHORT_WALK_METRES);
+  return {
+    at: (now: number) => plan(web, from, to, now, near),
+    further: (now: number) => plan(web, from, to, now, feet(LONG_WALK_METRES)),
+    lazy: (now: number) => plan(web, from, to, now, less),
+  };
+}
+
+/** Takes out what nobody would choose, and what is the same twice. */
+function worthwhile(all: readonly Journey[]): Journey[] {
   const seen = new Set<string>();
-  const all = [...first, ...later];
-  const rides = ({ legs }: Journey) => legs.filter(({ kind }) => kind === 'ride').length;
+  const onFoot = (one: Journey) => walkedIn(one) + 250;
   return all
-    // Leaving earlier to arrive at the same time is not a choice worth showing.
-    .filter((one) => !all.some((other) => other !== one && rides(other) > 0 && rides(other) <= rides(one) && other.start > one.start && other.end <= one.end))
+    // Leaving earlier to arrive at the same time is not a choice worth showing, unless it saves legs.
+    .filter((one) => !all.some((other) => other !== one && ridesIn(other) > 0 && ridesIn(other) <= ridesIn(one) && walkedIn(other) < onFoot(one) && other.start >= one.start && other.end <= one.end && (other.start > one.start || other.end < one.end)))
     .filter(({ legs }) => {
       const key = legs.map((leg) => (leg.kind === 'ride' ? `${leg.lineId}${leg.start}` : '')).join();
       return !seen.has(key) && seen.add(key);
-    })
+    });
+}
+
+/** What to offer: the quickest ways now, one with less to walk, and the same question again for whoever misses the first one. */
+export function journeys(web: Web, from: Spot, to: Spot, now: number, most = 4, ground: Ground | null = null): Journey[] {
+  const planner = plannerFor(web, from, to, ground);
+  let first = planner.at(now);
+  if (!first.length) first = planner.further(now);
+  const quickest = first.filter(isRide).toSorted((a, b) => a.end - b.end)[0];
+  const later = quickest ? planner.at(quickest.start + 60_000).filter(isRide) : [];
+  return worthwhile([...first, ...later, ...planner.lazy(now).filter(isRide)])
     .sort((a, b) => a.end - b.end)
     .slice(0, most);
+}
+
+const LOOK_BACK_MS = 3 * 3_600_000;
+
+/** The other question: when to leave at the latest to be there at `by`. The web has to be woven for some hours before. */
+export function arrivingBy(web: Web, from: Spot, to: Spot, by: number, most = 4, ground: Ground | null = null): Journey[] {
+  const planner = plannerFor(web, from, to, ground);
+  const inTime = (now: number, end: number) => planner.at(now).filter((one) => isRide(one) && one.end <= end);
+  const found: Journey[] = [];
+  const onFoot = planner.at(by - LOOK_BACK_MS).find((one) => !isRide(one));
+  if (onFoot) found.push(moved(onFoot, by - onFoot.end));
+  let [last, end] = [by, by];
+  while (found.length < most) {
+    // Leaving later never means arriving sooner, so the last moment can be found by halving.
+    let [good, bad] = [by - LOOK_BACK_MS, last];
+    let best = inTime(good, end);
+    if (best.length === 0) break;
+    while (bad - good > 45_000) {
+      const middle = (good + bad) / 2;
+      const there = inTime(middle, end);
+      if (there.length) [good, best] = [middle, there];
+      else bad = middle;
+    }
+    found.push(...best);
+    // The one before: it has to be there before this one is.
+    last = Math.max(...best.map(({ start }) => start));
+    end = Math.min(...best.map((one) => one.end)) - 1;
+  }
+  return worthwhile(found).sort((a, b) => b.start - a.start).slice(0, most);
+}
+
+const moved = ({ legs, start, end }: Journey, ms: number): Journey => ({ legs: legs.map((leg) => ({ ...leg, start: leg.start + ms, end: leg.end + ms })), start: start + ms, end: end + ms });
+
+/** From some hours before, for `arrivingBy`. */
+export const weaveBefore = (tables: readonly Timetable[], network: Network, by: number, doors?: Record<string, readonly number[]>): Web => weave(tables, network, by - LOOK_BACK_MS, doors);
+
+export const walkedIn = ({ legs }: Journey): number => legs.reduce((sum, leg) => sum + (leg.kind === 'walk' ? leg.metres : 0), 0);
+
+export type Merit = 'quickest' | 'lessWalking' | 'noChange';
+
+/** What each one is good for, when it is better at something than the first. */
+export function meritsOf(list: readonly Journey[], by: 'soon' | 'late' = 'soon'): (Merit | null)[] {
+  if (list.length < 2) return list.map(() => null);
+  const riding = list.filter(isRide);
+  const best = (some: readonly Journey[]) => some.toSorted((a, b) => (by === 'soon' ? a.end - b.end : b.start - a.start))[0];
+  const [first, quickest] = [best(list), best(riding)];
+  if (!quickest) return list.map((one) => (one === first ? 'quickest' : null));
+  const least = riding.toSorted((a, b) => walkedIn(a) - walkedIn(b))[0]!;
+  const direct = ridesIn(quickest) > 1 ? riding.find((one) => ridesIn(one) === 1) : undefined;
+  return list.map((one) => (one === first ? 'quickest' : one === direct ? 'noChange' : one === least && walkedIn(quickest) - walkedIn(one) > 200 ? 'lessWalking' : null));
+}
+
+// ---- by bike -----------------------------------------------------------------------------
+
+export interface BikeDock extends Dock {
+  bikes: number;
+  freeDocks: number;
+}
+
+const BIKE_MS = 3.7;
+/** To take a bike out and to put it back. */
+const UNLOCK_MS = 90_000;
+const LOCK_MS = 45_000;
+const TO_DOCK_METRES = 800;
+const MOST_BIKE_METRES = 9_000;
+/** One bike left is often a broken one, or gone on arrival. */
+const ENOUGH = 2;
+
+/** With a bike of the city, if there is one to take near here and a free dock near there at this moment. */
+export function cycle(docks: readonly BikeDock[], from: Spot, to: Spot, now: number, streets: Streets | null = null): Journey | null {
+  if (walkMetres(from, to) < 1_100) return null;
+  const [out, back] = [from, to].map((place) => streets?.from(place, TO_DOCK_METRES * DETOUR) ?? null);
+  const around = (place: Spot, reach: Reach | null | undefined, fits: (dock: BikeDock) => boolean) =>
+    docks
+      .filter((dock) => fits(dock) && Math.hypot(dock.x - place.x, dock.z - place.z) < TO_DOCK_METRES)
+      .flatMap((dock) => {
+        const metres = reach ? reach.metresTo(dock) : walkMetres(place, dock);
+        return metres === null ? [] : [{ dock, metres }];
+      })
+      .sort((a, b) => a.metres - b.metres)
+      .slice(0, 4);
+  const [starts, ends] = [around(from, out, ({ bikes }) => bikes >= ENOUGH), around(to, back, ({ freeDocks }) => freeDocks >= ENOUGH)];
+  let best: { a: (typeof starts)[number]; b: (typeof ends)[number]; metres: number; time: number } | null = null;
+  for (const a of starts) {
+    const riding = streets && ends.length ? streets.from(a.dock, MOST_BIKE_METRES, 'bike') : null;
+    for (const b of ends) {
+      if (a.dock.id === b.dock.id) continue;
+      const metres = riding ? riding.metresTo(b.dock) : walkMetres(a.dock, b.dock);
+      if (metres === null || metres > MOST_BIKE_METRES) continue;
+      const time = walkMs(a.metres + b.metres) + (metres / BIKE_MS) * 1000;
+      if (!best || time < best.time) best = { a, b, metres, time };
+    }
+    // One look at the streets is enough: the nearest station is nearly always the right one.
+    if (best && streets) break;
+  }
+  if (!best) return null;
+  const { a, b, metres } = best;
+  const taken = now + walkMs(a.metres);
+  const parked = taken + UNLOCK_MS + (metres / BIKE_MS) * 1000 + LOCK_MS;
+  const end = parked + walkMs(b.metres);
+  return {
+    legs: [
+      { kind: 'walk', from, to: a.dock, metres: a.metres, start: now, end: taken },
+      { kind: 'bike', from: a.dock, to: b.dock, metres, start: taken, end: parked },
+      { kind: 'walk', from: b.dock, to, metres: b.metres, start: parked, end },
+    ],
+    start: now,
+    end,
+  };
+}
+
+/** The same journey with the streets of its walks. What has no streets keeps its straight line. */
+export function onStreets(journey: Journey, streets: Streets): Journey {
+  return {
+    ...journey,
+    legs: journey.legs.map((leg) => {
+      if (leg.kind === 'ride') return leg;
+      const path = streets.from(leg.from, leg.metres * 1.5 + 300, leg.kind).pathTo(leg.to);
+      return path && path.metres < leg.metres * 1.8 + 200 ? { ...leg, path } : leg;
+    }),
+  };
 }

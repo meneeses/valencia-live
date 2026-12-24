@@ -1,26 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { loadStreets, type Ways } from '../app.ts';
 import { minutesInValencia, todayAt } from '../domain/clock.ts';
-import { journeys, weave, type Journey, type Ride } from '../domain/journey.ts';
-import { stretch } from '../domain/lines.ts';
-import { search, type Entry } from '../domain/search.ts';
+import { arrivingBy, cycle, groundOf, journeys, meritsOf, onStreets, weave, weaveBefore, type Journey, type Ride } from '../domain/journey.ts';
+import { ridesBetween, seenComing, stretch } from '../domain/lines.ts';
+import { project, unproject } from '../domain/projection.ts';
 import { isPublished, type Network } from '../domain/timetable.ts';
 import type { Route } from '../scene/transit.ts';
-import { metres } from './format.ts';
+import type { CityState } from '../sources/catalog.ts';
+import { GuidePanel } from './Guide.tsx';
 import { useNow } from './hooks.ts';
 import type { Copy } from './i18n.ts';
-import { Icon, iconFor } from './Icon.tsx';
+import { Icon } from './Icon.tsx';
 import type { LineView } from './Lines.tsx';
+import { Head } from './Panels.tsx';
+import { knownPlaces, PlaceField, type PlaceTools, type Point } from './PlaceField.tsx';
 import { Plate } from './Plate.tsx';
-import { detailOf } from './Search.tsx';
 import { clock } from './SourcesPanel.tsx';
-import { useTransit } from './transit-data.ts';
-
-/** A point to leave from or to go to. The visitor's own place is called `me`. */
-export interface Point {
-  name: string;
-  x: number;
-  z: number;
-}
+import { Steps } from './Steps.tsx';
+import { useTransit, vehiclesOf, type TransitData } from './transit-data.ts';
 
 export interface TripView {
   from: Point | null;
@@ -29,229 +26,317 @@ export interface TripView {
 
 interface Props {
   copy: Copy;
+  state: CityState;
   view: TripView;
-  fixed: readonly Entry[];
-  middle: () => { x: number; z: number };
-  locate: () => Promise<Point | null>;
+  tools: PlaceTools;
   onView: (view: TripView) => void;
   onDraw: (route: Route | null, expected: []) => void;
   onFrame: (points: readonly number[]) => void;
   onLine: (view: LineView) => void;
+  onSee: (point: Point) => void;
+  onKeep: (which: 'home' | 'work', point: Point) => void;
+  onShare: () => void;
+  /** Somebody sets out, or is done. */
+  onGuide: (on: boolean) => void;
+  onPlace: (place: { x: number; z: number } | null) => void;
+  onCentre: () => void;
   onClose: () => void;
 }
 
-const WALK_COLOR = '#14306e';
+type When = 'now' | 'leave' | 'arrive';
 
-/** From one place to another by bus, metro, tram and train. Worked out here, on the device. */
-export function TripPanel({ copy, view, fixed, middle, locate, onView, onDraw, onFrame, onLine, onClose }: Props) {
+const WALK_COLOR = '#14306e';
+const BIKE_COLOR = '#14796b';
+/** Without the streets in this time, the walks are straight lines. */
+const STREETS_PATIENCE_MS = 6_000;
+/** Too early to set out. */
+const SOON_MS = 3 * 3_600_000;
+const LATER_SHOWN = 3;
+
+const keyOf = ({ legs }: Journey) => legs.map((leg) => (leg.kind === 'ride' ? `${leg.lineId}${leg.start}` : leg.kind)).join();
+
+/** The streets around both ends; null once it is clear that they will not come. */
+function useWays(from: Point | null, to: Point | null): Ways | null | undefined {
+  const [ways, setWays] = useState<Ways | null>();
+  useEffect(() => {
+    if (!from || !to) return;
+    let gone = false;
+    const give = (found: Ways | null) => !gone && setWays((now) => found ?? now ?? null);
+    setWays(undefined);
+    const timer = setTimeout(() => give(null), STREETS_PATIENCE_MS);
+    loadStreets([from, to]).then(give, () => give(null));
+    return () => void ((gone = true), clearTimeout(timer));
+  }, [from?.x, from?.z, to?.x, to?.z]);
+  return ways;
+}
+
+/** From one place to another by bus, metro, tram, train and bike. Worked out here, on the device. */
+export function TripPanel(props: Props) {
+  const { copy, state, view, tools, onView, onDraw, onFrame, onClose, onGuide } = props;
   const { from, to } = view;
   const data = useTransit();
-  const now = useNow(20_000);
-  const minute = Math.floor(now / 60_000);
-  const [leave, setLeave] = useState<string | null>(null);
-  const [chosen, setChosen] = useState(0);
-  const ready = data && data !== 'failed' ? data : null;
+  const ways = useWays(from, to);
+  const now = useNow(10_000);
+  const [when, setWhen] = useState<When>('now');
+  const [time, setTime] = useState(() => clock(Date.now(), false));
+  const [picked, setPicked] = useState<Journey | null>(null);
+  const [going, setGoing] = useState(false);
+  const ready = data && data !== 'failed' && ways !== undefined ? data : null;
 
+  // While somebody reads one of the options, the list behind it stays as it was.
+  const minute = useRef(0);
+  if (!picked) minute.current = Math.floor(now / 60_000);
+  const base = minute.current * 60_000;
   const at = useMemo(() => {
-    const base = minute * 60_000;
-    if (!leave) return base;
-    const [hours, minutes] = leave.split(':').map(Number);
+    if (when === 'now') return base;
+    const [hours, minutes] = time.split(':').map(Number);
     const wanted = hours! * 60 + minutes!;
     // A time that is over today is one of tomorrow.
     return todayAt(wanted, base) + (wanted < minutesInValencia(base) - 5 ? 86_400_000 : 0);
-  }, [minute, leave]);
-  const running = ready?.tables.filter((table) => isPublished(table, at)) ?? [];
-  const web = useMemo(() => (ready && from && to ? weave(ready.tables, ready.network, at) : null), [ready, at, from !== null && to !== null]);
-  const found = useMemo(() => (web && from && to ? journeys(web, from, to, at) : []), [web, from, to, at]);
-  const journey = found[Math.min(chosen, found.length - 1)];
-  useEffect(() => setChosen(0), [from, to, leave]);
+  }, [base, when, time]);
+  const running = ready?.tables.some((table) => isPublished(table, at)) ?? false;
+  const already = from !== null && to !== null && Math.hypot(from.x - to.x, from.z - to.z) < 40;
 
-  const route = useMemo(() => (journey && ready ? drawn(journey, ready.network) : null), [journey, ready]);
+  const ground = useMemo(() => (ways && from && to ? groundOf(ways.streets, from, to) : null), [ways, from, to]);
+  const web = useMemo(() => {
+    if (!ready || !from || !to) return null;
+    return (when === 'arrive' ? weaveBefore : weave)(ready.tables, ready.network, at, ways?.doors);
+  }, [ready, ways, at, when, from !== null && to !== null]);
+  const byTransit = useMemo(() => (web && from && to && !already ? (when === 'arrive' ? arrivingBy : journeys)(web, from, to, at, 4, ground) : []), [web, from, to, at, when, ground, already]);
+  const bikes = state.bikes.reading?.origin === 'live' ? state.bikes.reading.data : null;
+  const byBike = useMemo(() => {
+    if (when !== 'now' || !bikes || !from || !to || already || !ready) return null;
+    const docks = bikes.map(({ id, name, lon, lat, bikes: free, freeDocks }) => {
+      const [x, z] = project(lon, lat);
+      return { id, name, x, z, bikes: free, freeDocks };
+    });
+    return cycle(docks, from, to, at, ways?.streets ?? null);
+  }, [when, bikes, from, to, already, ready, at, ways]);
+  const found = useMemo(() => {
+    const all = byBike ? [...byTransit, byBike] : byTransit;
+    return when === 'arrive' ? all : all.toSorted((a, b) => a.end - b.end);
+  }, [byTransit, byBike, when]);
+  const merits = useMemo(() => meritsOf(found, when === 'arrive' ? 'late' : 'soon'), [found, when]);
+
+  const end = () => (setGoing(false), onGuide(false));
+  useEffect(() => {
+    setPicked(null);
+    end();
+  }, [from, to, when, time]);
+  useEffect(() => () => onGuide(false), []);
+
+  const shown = picked ?? found[0];
+  const onWay = useMemo(() => (shown && ways ? onStreets(shown, ways.streets) : shown), [shown, ways]);
+  const route = useMemo(() => (onWay && data && data !== 'failed' ? drawn(onWay, data.network) : null), [onWay, data]);
   useEffect(() => onDraw(route, []), [onDraw, route]);
   const frame = useRef(onFrame);
   frame.current = onFrame;
   const lastFrame = useRef('');
   useEffect(() => {
-    if (!route || !from || !to) return;
+    if (!from || !to || !route) return;
     // A new minute brings new times, and that is no reason to move the map.
-    const key = `${from.x} ${from.z} ${to.x} ${to.z} ${chosen}`;
+    const key = `${from.x} ${from.z} ${to.x} ${to.z} ${picked ? keyOf(picked) : ''}`;
     if (key === lastFrame.current) return;
     lastFrame.current = key;
     frame.current(route.stretches.flatMap(({ points }) => points));
-  }, [route, from, to, chosen]);
+  }, [route, from, to, picked]);
 
+  const lineOf = (ride: Ride) => ready?.lines.find(({ id }) => id === ride.lineId);
+  const seen = (ride: Ride): number | null => {
+    const line = lineOf(ride);
+    if (!line || !ready || line.mode !== 'bus') return null;
+    const { stops } = ready.network.tracks[ride.track]!;
+    const coming = seenComing(line, ready.network, stops[ride.board]![0], stops[ride.leave]![0], vehiclesOf(state), Date.now());
+    // The one of this trip, not the one before it.
+    return coming.map((one) => one.at).filter((one) => Math.abs(one - ride.start) < 6 * 60_000).sort((a, b) => Math.abs(a - ride.start) - Math.abs(b - ride.start))[0] ?? null;
+  };
+
+  if (going && onWay && ready && to) {
+    return (
+      <GuidePanel
+        copy={copy}
+        journey={onWay}
+        to={to.name}
+        data={ready}
+        seen={seen}
+        onPlace={props.onPlace}
+        onCentre={props.onCentre}
+        onAgain={(me) => (end(), setPicked(null), setWhen('now'), onView({ from: me ? { name: copy.near.you, ...me, me: true } : null, to }))}
+        onEnd={() => (end(), setPicked(null))}
+      />
+    );
+  }
+  if (picked && onWay && ready && to && from) {
+    return <Detail {...props} journey={onWay} from={from} to={to} data={ready} now={now} seen={seen} onBack={() => setPicked(null)} onStart={() => (setGoing(true), onGuide(true))} />;
+  }
+  const known = knownPlaces(copy, tools.kept).filter(({ point }) => !to || Math.hypot(point.x - to.x, point.z - to.z) > 30);
   return (
     <section className="tile card lines trip" aria-label={copy.trip.title}>
-      <header>
-        <h2>{copy.trip.title}</h2>
-        <button type="button" className="quiet" onClick={onClose} aria-label={copy.close}>
-          ×
-        </button>
-      </header>
+      <Head copy={copy} title={copy.trip.title} onClose={onClose} />
       <div className="ends">
-        <PlaceField copy={copy} label={copy.trip.from} value={from} fixed={fixed} middle={middle} locate={locate} autoFocus={!from && to !== null} onPick={(point) => onView({ from: point, to })} />
-        <PlaceField copy={copy} label={copy.trip.to} value={to} fixed={fixed} middle={middle} locate={locate} autoFocus={!to} onPick={(point) => onView({ from, to: point })} />
+        <PlaceField copy={copy} label={copy.trip.from} value={from} tools={tools} not={to} onPick={(point) => onView({ from: point, to })} />
+        <PlaceField copy={copy} label={copy.trip.to} value={to} tools={tools} not={from} autoFocus={!to} onPick={(point) => onView({ from, to: point })} />
         <button type="button" className="swap" aria-label={copy.trip.swap} title={copy.trip.swap} onClick={() => onView({ from: to, to: from })}>
           <Icon name="swap" />
         </button>
       </div>
-      <div className="when">
-        <button type="button" aria-pressed={leave === null} onClick={() => setLeave(null)}>{copy.trip.now}</button>
-        <label data-on={leave !== null}>
-          {copy.trip.at} <input type="time" value={leave ?? clock(minute * 60_000, false)} onChange={(event) => setLeave(event.target.value || null)} />
-        </label>
-      </div>
+
+      {!from && to && (
+        <div className="where-from">
+          <button type="button" className="main" onClick={() => void tools.locate().then((point) => point && onView({ from: point, to }))}>
+            <Icon name="near" /> {copy.trip.useMe}
+          </button>
+          {known.length > 0 && (
+            <ul className="chips">
+              {known.map(({ icon, label, point }) => (
+                <li key={`${icon}${point.x}`}>
+                  <button type="button" onClick={() => onView({ from: point, to })}>
+                    <Icon name={icon} /> {label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {to && (
+        <button type="button" className="link see-place" onClick={() => props.onSee(to)}>
+          {copy.trip.see}
+        </button>
+      )}
+
+      {from && to && (
+        <div className="when" role="group" aria-label={copy.trip.when}>
+          {(['now', 'leave', 'arrive'] as const).map((one) => (
+            <button key={one} type="button" aria-pressed={when === one} onClick={() => setWhen(one)}>
+              {{ now: copy.trip.now, leave: copy.trip.at, arrive: copy.trip.by }[one]}
+            </button>
+          ))}
+          {when !== 'now' && <input type="time" aria-label={copy.trip.time} value={time} onChange={(event) => event.target.value && setTime(event.target.value)} />}
+        </div>
+      )}
 
       {data === 'failed' && <p className="nothing" role="status">{copy.spot.departuresFailed}</p>}
-      {from && to && !data && <p className="nothing" role="status">{copy.lines.loading}</p>}
-      {from && to && ready && running.length === 0 && <p className="warning">{copy.trip.ended}</p>}
-      {from && to && ready && running.length > 0 && found.length === 0 && <p className="nothing" role="status">{copy.trip.none}</p>}
-      {!(from && to) && <p className="nothing">{copy.trip.hint}</p>}
+      {from && to && data !== 'failed' && !ready && <p className="nothing" role="status">{copy.trip.searching}</p>}
+      {already && <p className="nothing">{copy.trip.already}</p>}
+      {from && to && ready && !running && <p className="warning">{copy.trip.ended}</p>}
+      {from && to && ready && running && !already && found.length === 0 && <p className="nothing" role="status">{when === 'arrive' ? copy.trip.late : copy.trip.none}</p>}
       <ol className="journeys">
-        {found.map((one, i) => {
-          const open = one === journey;
-          return (
-            <li key={one.legs.map((leg) => (leg.kind === 'ride' ? `${leg.lineId}${leg.start}` : 'w')).join()} data-open={open}>
-              <button type="button" aria-expanded={open} onClick={() => setChosen(i)}>
-                <b>{copy.trip.minutes(Math.max(1, Math.round((one.end - one.start) / 60_000)))}</b>
-                <span className="legs">
-                  {one.legs.map((leg, k) =>
-                    leg.kind === 'ride' ? <Plate key={k} {...ready!.network.lines[leg.lineId]!} /> : one.legs.length === 1 || leg.metres > 250 ? <Icon key={k} name="walk" /> : null,
-                  )}
-                </span>
-                <time>{clock(one.start, false)} – {clock(one.end, false)}</time>
-              </button>
-              {open && <Steps copy={copy} journey={one} network={ready!.network} to={to!} now={now} onLine={onLine} />}
-            </li>
-          );
-        })}
+        {found.map((one, i) => (
+          <li key={keyOf(one)}>
+            <button type="button" onClick={() => setPicked(one)}>
+              <b>{copy.trip.minutes(Math.max(1, Math.round((one.end - one.start) / 60_000)))}</b>
+              <span className="legs">
+                {one.legs.map((leg, k) =>
+                  leg.kind === 'ride' ? <Plate key={k} {...ready!.network.lines[leg.lineId]!} /> : leg.kind === 'bike' ? <Icon key={k} name="bikes" /> : one.legs.length === 1 || leg.metres > 250 ? <Icon key={k} name="walk" /> : null,
+                )}
+                <small>
+                  {[merits[i] && copy.trip.merits[merits[i]], labelOf(copy, one)].filter(Boolean).join(', ')}
+                </small>
+              </span>
+              <time>{clock(one.start, false)} – {clock(one.end, false)}</time>
+            </button>
+          </li>
+        ))}
       </ol>
       {found.length > 0 && <p className="source-note">{copy.trip.note}</p>}
     </section>
   );
 }
 
-function Steps({ copy, journey, network, to, now, onLine }: { copy: Copy; journey: Journey; network: Network; to: Point; now: number; onLine: (view: LineView) => void }) {
-  const stopOf = (ride: Ride, place: number) => network.tracks[ride.track]!.stops[place]!;
+function labelOf(copy: Copy, { legs }: Journey): string | null {
+  if (legs.length === 1) return copy.trip.onFoot;
+  const bike = legs.find((leg) => leg.kind === 'bike');
+  return bike ? copy.trip.byBike(bike.from.bikes) : null;
+}
+
+interface DetailProps extends Props {
+  journey: Journey;
+  from: Point;
+  to: Point;
+  data: TransitData;
+  now: number;
+  seen: (ride: Ride) => number | null;
+  onBack: () => void;
+  onStart: () => void;
+}
+
+/** One of the options, whole: what to do, what if it is missed, and what the railway says about it. */
+function Detail({ copy, state, tools, journey, from, to, data, now, seen, onLine, onKeep, onSee, onShare, onBack, onStart, onClose }: DetailProps) {
+  const { network } = data;
+  const first = journey.legs.find((leg) => leg.kind === 'ride');
+  const later = useMemo(() => {
+    const line = first && data.lines.find(({ id }) => id === first.lineId);
+    if (!first || !line) return [];
+    const { stops } = network.tracks[first.track]!;
+    return ridesBetween(line, network, stops[first.board]![0], stops[first.leave]![0], first.start + 60_000, first.start + 2 * 3_600_000).slice(0, LATER_SHOWN);
+  }, [first, data, network]);
+  const said = useMemo(() => {
+    const rides = journey.legs.filter((leg) => leg.kind === 'ride' && network.lines[leg.lineId]!.mode === 'commuter') as Ride[];
+    const lines = rides.map(({ lineId }) => network.lines[lineId]!.name);
+    const stops = rides.flatMap(({ track, board, leave }) => [board, leave].map((stop) => network.tracks[track]!.stops[stop]![1]));
+    return (state.notices.reading?.data ?? []).flatMap((notice) => {
+      const about = notice.lines.find((line) => lines.includes(line)) ?? notice.stops.find((stop) => stops.includes(stop));
+      return about ? [{ ...notice, about }] : [];
+    });
+  }, [journey, network, state.notices.reading]);
+  const { lat, lon } = unproject(to.x, to.z);
+  const start = unproject(from.x, from.z);
+  const maps = `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}${from.me ? '' : `&origin=${start.lat.toFixed(6)},${start.lon.toFixed(6)}`}&travelmode=${first ? 'transit' : journey.legs.length > 1 ? 'bicycling' : 'walking'}`;
+  const known = knownPlaces(copy, tools.kept).some(({ icon, point }) => icon !== 'recent' && Math.hypot(point.x - to.x, point.z - to.z) < 30);
+  const valencian = document.documentElement.lang.startsWith('ca');
   return (
-    <ol className="steps">
-      {journey.legs.map((leg, i) => {
-        if (leg.kind === 'walk') {
-          const next = journey.legs[i + 1];
-          const where = next?.kind === 'ride' ? stopOf(next, next.board)[1] : to.name;
-          return leg.metres < 25 ? null : (
-            <li key={i}>
-              <Icon name="walk" />
-              <span>{copy.trip.walk(metres(leg.metres), where)}</span>
-            </li>
-          );
-        }
-        const line = network.lines[leg.lineId]!;
-        const [boardId, boardName] = stopOf(leg, leg.board);
-        const minutes = Math.round((leg.start - now) / 60_000);
-        return (
-          <li key={i}>
-            <Icon name={line.mode === 'bus' ? 'bus' : 'station'} />
-            <span>
-              <strong>
-                {clock(leg.start, false)} <Plate {...line} /> {copy.card.towards(leg.towards)}
-              </strong>
-              {copy.trip.board(boardName)}{minutes >= 0 && minutes < 60 ? `, ${copy.trip.leavesIn(minutes)}` : ''}
-              <br />
-              {copy.trip.leave(stopOf(leg, leg.leave)[1], clock(leg.end, false), leg.stops)}
-              <button type="button" className="link" onClick={() => onLine({ id: leg.lineId, stop: boardId, towards: leg.towards })}>{copy.trip.seeLine}</button>
-            </span>
+    <section className="tile card lines trip" aria-label={to.name}>
+      <button type="button" className="link back" onClick={onBack}>
+        <Icon name="back" /> {copy.trip.back}
+      </button>
+      <Head copy={copy} title={copy.trip.minutes(Math.max(1, Math.round((journey.end - journey.start) / 60_000)))} onClose={onClose} />
+      <p className="span">{copy.trip.span(clock(journey.start, false), clock(journey.end, false))}</p>
+      {said.map(({ id, es, va, about }) => (
+        <details key={id} className="official">
+          <summary>{copy.trip.notice(about)}</summary>
+          <p lang={valencian && va ? 'ca' : 'es'}>{valencian ? (va ?? es) : es}</p>
+        </details>
+      ))}
+      {journey.start - now < SOON_MS && (
+        <button type="button" className="main" onClick={onStart}>
+          <Icon name="play" /> {copy.trip.start}
+        </button>
+      )}
+      <Steps copy={copy} journey={journey} network={network} to={to.name} now={now} seen={seen} onLine={onLine} />
+      {later.length > 0 && (
+        <p className="missed">
+          {copy.trip.missed}: <Plate {...network.lines[first!.lineId]!} /> {later.map(({ at }) => clock(at, false)).join(', ')}
+        </p>
+      )}
+      <ul className="more">
+        {!known && !to.me && (['home', 'work'] as const).filter((which) => !tools.kept[which]).map((which) => (
+          <li key={which}>
+            <button type="button" className="link" onClick={() => onKeep(which, to)}>{which === 'home' ? copy.save.asHome : copy.save.asWork}</button>
           </li>
-        );
-      })}
-    </ol>
+        ))}
+        <li><button type="button" className="link" onClick={onShare}>{copy.trip.share}</button></li>
+        <li><button type="button" className="link" onClick={() => onSee(to)}>{copy.trip.see}</button></li>
+        <li><a href={maps} target="_blank" rel="noreferrer">{copy.trip.maps}</a></li>
+      </ul>
+      <p className="source-note">{copy.trip.note}</p>
+    </section>
   );
 }
 
 function drawn(journey: Journey, network: Network): Route {
   const stops: Route['stops'] = [];
   const stretches = journey.legs.map((leg): Route['stretches'][number] => {
-    if (leg.kind === 'walk') return { points: [leg.from.x, leg.from.z, leg.to.x, leg.to.z], color: WALK_COLOR, walk: true };
+    if (leg.kind !== 'ride') {
+      const points = leg.path?.points ?? [leg.from.x, leg.from.z, leg.to.x, leg.to.z];
+      return leg.kind === 'walk' ? { points, color: WALK_COLOR, walk: true } : { points, color: BIKE_COLOR };
+    }
     const track = network.tracks[leg.track]!;
     const { color } = network.lines[leg.lineId]!;
     const points = stretch(track, track.stops[leg.board]![2], track.stops[leg.leave]![2]);
     stops.push({ x: points[0]!, z: points[1]!, color }, { x: points.at(-2)!, z: points.at(-1)!, color });
     return { points, color };
   });
-  const id = journey.legs.map((leg) => (leg.kind === 'ride' ? `${leg.track}:${leg.board}-${leg.leave}` : `${Math.round(leg.from.x)},${Math.round(leg.to.z)}`)).join('|');
+  const id = journey.legs.map((leg) => (leg.kind === 'ride' ? `${leg.track}:${leg.board}-${leg.leave}` : `${leg.path ? 's' : ''}${Math.round(leg.from.x)},${Math.round(leg.to.z)}`)).join('|');
   return { id, lines: journey.legs.flatMap((leg) => (leg.kind === 'ride' ? [leg.lineId] : [])), stretches, stops };
-}
-
-function PlaceField({ copy, label, value, fixed, middle, locate, autoFocus, onPick }: { copy: Copy; label: string; value: Point | null; fixed: readonly Entry[]; middle: () => { x: number; z: number }; locate: () => Promise<Point | null>; autoFocus: boolean; onPick: (point: Point | null) => void }) {
-  const [text, setText] = useState<string | null>(null);
-  const [active, setActive] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (autoFocus && matchMedia('(pointer: fine)').matches) input.current?.focus();
-  }, [autoFocus]);
-  const typed = text?.trim() ?? '';
-  const hits = useMemo(() => (typed ? search(fixed, typed, middle(), 6).filter(({ entry }) => entry.at) : []), [typed, fixed, middle]);
-  useEffect(() => setActive(0), [typed]);
-  const take = (entry: Entry) => {
-    setText(null);
-    input.current?.blur();
-    onPick({ name: entry.name, ...entry.at! });
-  };
-  const id = `place-${label}`;
-  return (
-    <div className="place-field" onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setText(null)}>
-      <label>
-        <small>{label}</small>
-        <input
-          ref={input}
-          type="text"
-          role="combobox"
-          autoComplete="off"
-          spellCheck={false}
-          aria-expanded={text !== null}
-          aria-controls={id}
-          aria-activedescendant={hits.length ? `${id}-${active}` : undefined}
-          value={text ?? value?.name ?? ''}
-          placeholder={copy.trip.placeholder}
-          onFocus={(event) => (setText(value?.name ?? ''), event.target.select())}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-            if (step && hits.length) (event.preventDefault(), setActive((active + step + hits.length) % hits.length));
-            else if (event.key === 'Enter' && hits[active]) (event.preventDefault(), take(hits[active].entry));
-            else if (event.key === 'Escape' && text !== null) (event.stopPropagation(), setText(null), input.current?.blur());
-          }}
-        />
-      </label>
-      {text !== null && (
-        <div className="results" onMouseDown={(event) => event.preventDefault()}>
-          {(!typed || typed === value?.name) && (
-            <div className="shortcuts">
-              <button
-                type="button"
-                className="near-me"
-                onClick={() => {
-                  input.current?.blur();
-                  void locate().then((point) => point && onPick(point));
-                }}
-              >
-                <Icon name="near" /> {copy.trip.me}
-              </button>
-            </div>
-          )}
-          <ul id={id} role="listbox" aria-label={copy.search.results}>
-            {hits.map(({ entry }, i) => (
-              <li key={`${entry.group}${entry.name}${entry.at!.x}`} id={`${id}-${i}`} role="option" aria-selected={i === active} onClick={() => take(entry)} onMouseMove={() => i !== active && setActive(i)}>
-                <Icon name={iconFor(entry)} />
-                <span className="hit-name">
-                  {entry.name}
-                  <small>{detailOf(copy, entry)}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
 }

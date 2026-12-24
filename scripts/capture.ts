@@ -12,7 +12,7 @@ import { nodeFetch, nodeSpecs } from './lib/node-specs.ts';
 
 const KEEP_ROWS = 14;
 /** Never in the snapshot: see the type in src/sources/catalog.ts. */
-const TRANSIT = new Set(['buses', 'trains', 'longDistance', 'metro', 'warnings']);
+const TRANSIT = new Set(['buses', 'trains', 'longDistance', 'metro', 'warnings', 'notices']);
 const FIXTURES = 'tests/fixtures';
 mkdirSync(FIXTURES, { recursive: true });
 

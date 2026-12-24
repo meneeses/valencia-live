@@ -1,7 +1,9 @@
+import type { TerretaFile } from './domain/terreta.ts';
 import { createLocalStore } from './resilience/store.ts';
 import { Journal } from './resilience/journal.ts';
 import type { Network, Timetable } from './domain/timetable.ts';
 import type { PlacesFile } from './domain/search.ts';
+import { SQUARE_METRES, squaresIn, Streets, type StreetIndex, type StreetSquare } from './domain/streets.ts';
 import { createCity, type Snapshot } from './sources/catalog.ts';
 
 /** The one place where the engine meets the browser. */
@@ -31,10 +33,49 @@ async function ownFile<T>(path: string): Promise<T> {
 /** Street and place names, fetched when somebody first wants to look for one. */
 export const loadPlaces = once(() => ownFile<PlacesFile>('places.json'));
 
+/** Falles, fountains, toilets and shelters. */
+export const loadTerreta = once(() => ownFile<TerretaFile>('terreta.json'));
+
 export const loadTimetables = once(() => Promise.all([ownFile<Timetable>('transit/trains.json'), ownFile<Timetable>('transit/metro.json')]));
 
 /** The buses too. Four times the size of the others, so only for those who look at lines. */
 export const loadAllTimetables = once(async () => [...(await loadTimetables()), await ownFile<Timetable>('transit/bus.json')]);
+
+const loadStreetIndex = once(() => ownFile<StreetIndex>('streets/index.json'));
+const squares = new Map<string, () => Promise<StreetSquare>>();
+let lastStreets: { key: string; streets: Streets } | null = null;
+
+const AROUND_METRES = 1_500;
+/** Nobody walks or cycles further than this, so the land between is not needed. */
+const BETWEEN_METRES = 2.5 * SQUARE_METRES;
+
+export interface Ways {
+  streets: Streets;
+  doors: StreetIndex['doors'];
+}
+
+/** The streets around some places, and between them when they are not far apart. */
+export async function loadStreets(places: readonly { x: number; z: number }[]): Promise<Ways> {
+  const index = await loadStreetIndex();
+  const box = (of: readonly { x: number; z: number }[]) => {
+    const [xs, zs] = [of.map(({ x }) => x), of.map(({ z }) => z)];
+    return { left: Math.min(...xs) - AROUND_METRES, right: Math.max(...xs) + AROUND_METRES, top: Math.min(...zs) - AROUND_METRES, bottom: Math.max(...zs) + AROUND_METRES };
+  };
+  const whole = box(places);
+  const near = whole.right - whole.left < BETWEEN_METRES + 2 * AROUND_METRES && whole.bottom - whole.top < BETWEEN_METRES + 2 * AROUND_METRES;
+  const wanted = [...new Set((near ? [whole] : places.map((place) => box([place]))).flatMap((one) => squaresIn(index, one)))].sort();
+  const key = wanted.join();
+  if (lastStreets?.key !== key) {
+    const loaded = await Promise.all(
+      wanted.map((name) => {
+        if (!squares.has(name)) squares.set(name, once(() => ownFile<StreetSquare>(`streets/${name}.json`)));
+        return squares.get(name)!();
+      }),
+    );
+    lastStreets = { key, streets: new Streets(loaded) };
+  }
+  return { streets: lastStreets.streets, doors: index.doors };
+}
 
 /** Written on this device and never sent anywhere. */
 export const memory = {

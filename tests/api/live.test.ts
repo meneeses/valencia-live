@@ -97,4 +97,20 @@ describe('the proxy', () => {
       warnings: [{ title: 'Aviso. Nivel rojo. Lluvias. Litoral sur de Valencia', description: 'de 18:00' }],
     });
   });
+
+  it('keeps what Renfe says about the lines and stations of the area, in both languages', async () => {
+    const alert = (id: string, informedEntity: object[], es: string, ca: string) => ({ id, alert: { activePeriod: [{ start: '1' }], informedEntity, descriptionText: { translation: [{ text: es, language: 'es' }, { text: ca, language: 'ca' }] } } });
+    const feed = {
+      header: { timestamp: '1798070301' },
+      entity: [alert('a', [{ routeId: '40T0001C1' }, { routeId: '40T0002C1' }], 'Obras', 'Obres'), alert('b', [{ stopId: '65000' }], 'Ascensor', 'Ascensor'), alert('c', [{ routeId: '10T0001C1' }, { stopId: '18000' }], 'Madrid', 'Madrid')],
+    };
+    const response = await setup(async () => Response.json(feed)).handle(ask('?feed=notices'));
+    expect(await response.json()).toEqual({
+      at: '1798070301',
+      notices: [
+        { id: 'a', lines: ['C1'], stops: [], es: 'Obras', va: 'Obres', start: '1', end: null },
+        { id: 'b', lines: [], stops: ['65000'], es: 'Ascensor', va: 'Ascensor', start: '1', end: null },
+      ],
+    });
+  });
 });

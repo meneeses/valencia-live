@@ -4,18 +4,18 @@ import type { Copy } from './i18n.ts';
 const SOURCES = [
   ['City buses, live', 'EMT València, through the city’s map server', 'https://geoportal.valencia.es'],
   ['Bus timetable and routes', 'EMT València, open data of the city (CC BY 4.0)', 'https://opendata.vlci.valencia.es'],
-  ['Trains and timetable', 'Renfe Data (CC BY 4.0)', 'https://data.renfe.com'],
+  ['Trains, timetable and notices', 'Renfe Data (CC BY 4.0)', 'https://data.renfe.com'],
   ['Metro and tram timetable', 'Metrovalencia (FGV)', 'https://www.metrovalencia.es'],
   ['Weather warnings', '© AEMET', 'https://www.aemet.es/es/eltiempo/prediccion/avisos?k=val'],
   ['Hills', 'Terrain Tiles (Mapzen, AWS): SRTM, EU-DEM, IGN', 'https://registry.opendata.aws/terrain-tiles/'],
-  ['Buildings, streets, parks, names', 'OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap', 'https://www.openstreetmap.org/copyright'],
+  ['Buildings, streets and walks, parks, names', 'OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap', 'https://www.openstreetmap.org/copyright'],
   ['Traffic, counts, parking, air, weather, trees', 'Ajuntament de València (CC BY 4.0)', 'https://opendata.vlci.valencia.es'],
   ['Valenbisi', 'JCDecaux (Licence Ouverte)', 'https://developer.jcdecaux.com/#/opendata/licence'],
   ['Valenbisi, stand-in', 'CityBikes', 'https://citybik.es'],
   ['Air and weather, stand-in', 'Open-Meteo, CAMS (CC BY 4.0)', 'https://open-meteo.com/en/licence'],
 ] as const;
 
-export function About({ copy, onClose, onTour }: { copy: Copy; onClose: () => void; onTour: () => void }) {
+export function About({ copy, onClose }: { copy: Copy; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -41,9 +41,6 @@ export function About({ copy, onClose, onTour }: { copy: Copy; onClose: () => vo
         <p>{copy.about.privacy}</p>
         <p>{copy.about.warnings}</p>
         <p>{copy.about.keys}</p>
-        <button type="button" className="wide" onClick={onTour}>
-          {copy.tour.replay}
-        </button>
         <h3>{copy.about.data}</h3>
         <ul>
           {SOURCES.map(([what, who, href]) => (

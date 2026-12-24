@@ -36,7 +36,7 @@ export function LightSlider({ copy, now, chosen, onChange }: Props) {
     return () => clearInterval(timer);
   }, [playing, onChange]);
   return (
-    <div className="tile light" data-following={chosen === null}>
+    <div className="light" data-following={chosen === null}>
       <div className="light-head">
         <button type="button" className="play" aria-label={playing ? copy.light.pause : copy.light.play} title={playing ? copy.light.pause : copy.light.play} onClick={() => setPlaying(!playing)}>
           <Icon name={playing ? 'pause' : 'play'} />

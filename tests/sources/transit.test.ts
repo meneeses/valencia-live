@@ -5,6 +5,7 @@ import type { SourceAdapter } from '../../src/resilience/source.ts';
 import { busesFromEmt } from '../../src/sources/buses-emt.ts';
 import { metroFromTimetable } from '../../src/sources/timetables.ts';
 import { longDistanceFromRenfe, trainsFromGtfs, trainsFromRenfe } from '../../src/sources/trains-renfe.ts';
+import { noticesFromRenfe } from '../../src/sources/notices-renfe.ts';
 import { warningsFromAemet } from '../../src/sources/warnings-aemet.ts';
 import { loadNetwork, readFixture, readTimetable, replay, type Fixture } from '../helpers.ts';
 
@@ -104,6 +105,30 @@ describe('metro-timetable', () => {
   it('fails with a reason once the published period is over', async () => {
     vi.setSystemTime('2027-09-01T10:00:00Z');
     await expect(load(metroFromTimetable('/', loadNetwork), fixture)).rejects.toMatchObject({ kind: 'expired' });
+  });
+});
+
+describe('notices-renfe', () => {
+  it('ties each notice to lines and to stations by name', async () => {
+    const { data, observedAt } = await load(noticesFromRenfe(API, loadNetwork), atCapture('notices-renfe'));
+    const { stations } = await loadNetwork();
+    expect(data.length).toBeGreaterThan(0);
+    expect(observedAt).toBeGreaterThan(Date.parse('2026-12-01'));
+    for (const { lines, stops, es } of data) {
+      expect(lines.length + stops.length).toBeGreaterThan(0);
+      expect(lines.every((line) => /^C\d$/.test(line))).toBe(true);
+      expect(stops.every((stop) => Object.values(stations).includes(stop))).toBe(true);
+      expect(es.length).toBeGreaterThan(10);
+    }
+  });
+
+  it('leaves out what has not begun or is over', async () => {
+    vi.setSystemTime('2026-12-24T10:00:00Z');
+    const now = Date.now() / 1000;
+    const notice = (id: string, start: number | null, end: number | null) => ({ id, lines: ['C1'], stops: [], es: 'Obras', va: null, start: start && String(start), end: end && String(end) });
+    const answers = { '/api/live?feed=notices': { at: null, notices: [notice('on', now - 60, null), notice('later', now + 60, null), notice('over', now - 99, now - 9), notice('always', null, null)] } };
+    const { data } = await load(noticesFromRenfe(API, loadNetwork), { capturedAt: '', answers });
+    expect(data.map(({ id }) => id)).toEqual(['on', 'always']);
   });
 });
 

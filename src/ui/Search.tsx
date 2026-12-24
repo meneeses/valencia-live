@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { memory } from '../app.ts';
 import { closest } from '../domain/around.ts';
+import type { Kept } from '../domain/kept.ts';
 import { TOWN_PLACES, ZONE_PLACES } from '../domain/places.ts';
 import { project } from '../domain/projection.ts';
 import { keysOf, search, type Entry, type Hit } from '../domain/search.ts';
@@ -15,6 +15,7 @@ interface Props {
   lang: Lang;
   state: CityState;
   fixed: readonly Entry[];
+  kept: Kept;
   /** The names of streets and places are still on their way. */
   loading: boolean;
   /** Somebody is about to search. */
@@ -26,18 +27,16 @@ interface Props {
 }
 
 const LIMIT = 9;
-const KEPT = 4;
 const AREAS = [...TOWN_PLACES, ...ZONE_PLACES];
 
 /** The town or neighbourhood that a place belongs to, roughly. */
 export const areaOf = (at: { x: number; z: number }): string => closest(AREAS, at, ({ lon, lat }) => project(lon, lat), Infinity)[0]!.what.name;
 
 /** Everything that can be touched on the map can also be found from here, with a keyboard too. */
-export function Search({ copy, lang, state, fixed, loading, onOpen, from, onGo, onNearMe }: Props) {
+export function Search({ copy, lang, state, fixed, kept, loading, onOpen, from, onGo, onNearMe }: Props) {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [recent, setRecent] = useState<string[]>(readRecent);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const live = useLiveEntries(copy, state);
@@ -47,10 +46,11 @@ export function Search({ copy, lang, state, fixed, loading, onOpen, from, onGo, 
   const hits = useMemo((): Hit[] => {
     if (!open) return [];
     if (typed) return search(entries, typed, from(), LIMIT);
-    const known = (name: string) => fixed.find((entry) => entry.name === name);
-    const [again, sights] = [recent, WORTH_SEEING.filter((name) => !recent.includes(name))].map((names) => names.flatMap((name) => known(name) ?? []));
-    return [...again!, ...sights!].map((entry) => ({ entry, metres: null }));
-  }, [open, typed, entries, fixed, recent, from]);
+    const { recent } = kept;
+    const again = recent.map(({ name, x, z }): Entry => fixed.find((entry) => entry.name === name && entry.at && Math.hypot(entry.at.x - x, entry.at.z - z) < 30) ?? { name, group: 'poi', at: { x, z }, distance: 700, keys: [] });
+    const sights = WORTH_SEEING.filter((name) => !recent.some((one) => one.name === name)).flatMap((name) => fixed.find((entry) => entry.name === name && entry.group !== 'busstop') ?? []);
+    return [...again, ...sights].map((entry) => ({ entry, metres: null }));
+  }, [open, typed, entries, fixed, kept, from]);
 
   useEffect(() => setActive(typed && hits.length ? 0 : -1), [typed, hits.length]);
   useEffect(() => {
@@ -74,11 +74,6 @@ export function Search({ copy, lang, state, fixed, loading, onOpen, from, onGo, 
     input.current?.blur();
   };
   const go = ({ entry }: Hit) => {
-    if (entry.group !== 'vehicle' && entry.group !== 'line' && !entry.ref) {
-      const next = [entry.name, ...recent.filter((name) => name !== entry.name)].slice(0, KEPT);
-      setRecent(next);
-      memory.set('recent', JSON.stringify(next));
-    }
     close();
     onGo(entry);
   };
@@ -148,7 +143,7 @@ export function Search({ copy, lang, state, fixed, loading, onOpen, from, onGo, 
           <ul id="hits" role="listbox" aria-label={copy.search.results}>
             {hits.map((hit, i) => {
               const { entry } = hit;
-              const again = !typed && i < recent.length && recent.includes(entry.name);
+              const again = !typed && i < kept.recent.length;
               return (
                 <li key={`${entry.group}${entry.name}${entry.ref?.id ?? ''}${entry.at?.x ?? ''}`} id={`hit-${i}`} role="option" aria-selected={i === active} onClick={() => go(hit)} onMouseMove={() => i !== active && setActive(i)}>
                   <Icon name={again ? 'recent' : iconFor(entry)} />
@@ -209,13 +204,4 @@ function useLiveEntries(copy: Copy, state: CityState): Entry[] {
       ...(traffic.reading?.data ?? []).map((street): Entry => ({ name: street.name, group: 'traffic', at: null, distance: 700, ref: { layer: 'traffic', id: street.id }, detail: copy.trafficState[street.state], keys: keysOf(street.name) })),
     ];
   }, [copy, bikes.reading, parking.reading, air.reading, traffic.reading, buses.reading, trains.reading, longDistance.reading, metro.reading]);
-}
-
-function readRecent(): string[] {
-  try {
-    const kept: unknown = JSON.parse(memory.get('recent') ?? '[]');
-    return Array.isArray(kept) ? kept.filter((name) => typeof name === 'string').slice(0, KEPT) : [];
-  } catch {
-    return [];
-  }
 }

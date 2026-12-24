@@ -24,6 +24,12 @@ describe('shared links', () => {
 
   it('open a line, and nothing that is not the name of one', () => {
     expect(fromHash(toHash({ view, line: 'bus-C2' }))!.line).toBe('bus-C2');
+    const [from, to] = [{ x: 100, z: -200 }, { x: 900, z: 40 }];
+    expect(fromHash(toHash({ view, trip: { from, to } }))!.trip!.to.x).toBeCloseTo(900, -1);
+    // Where the visitor is stays out: the link starts from wherever it is opened.
+    expect(toHash({ view, trip: { from: null, to } })).toMatch(/&trip=~[\d.]+,-?[\d.]+$/);
+    expect(fromHash(toHash({ view, trip: { from: null, to } }))!.trip!.from).toBeNull();
+    expect(fromHash(`${toHash({ view })}&trip=~91,900`)!.trip).toBeUndefined();
     expect(fromHash(`${toHash({ view })}&line=<script>`)!.line).toBeUndefined();
   });
 

@@ -237,6 +237,35 @@ function secondsAt(profile: readonly (readonly [number, number])[], metres: numb
   return from + ((to - from) * (metres - a)) / (b - a || 1);
 }
 
+/** When a line goes from one of its stops to another. A run that ends before the second one does not count. */
+export function ridesBetween({ table }: Line, network: Network, board: string, leave: string, from: number, to: number): { at: number; arrives: number }[] {
+  const times = new Map<number, [number, number]>();
+  table.patterns.forEach(({ stops, times: own, track }, i) => {
+    const ids = stops.map((stop) => network.tracks[track]!.stops[stop]![0]);
+    const first = ids.indexOf(board);
+    const last = ids.indexOf(leave, first + 1);
+    if (first >= 0 && last > 0) times.set(i, [own[first * 2 + 1]!, own[last * 2]!]);
+  });
+  const found = new Map<number, number>();
+  for (const { index, begins } of startsBetween(table, from - 5 * 3_600_000, to)) {
+    const own = times.get(index);
+    if (!own) continue;
+    const at = begins + own[0] * 1000;
+    if (at >= from && at <= to) found.set(at, begins + own[1] * 1000);
+  }
+  return [...found].map(([at, arrives]) => ({ at, arrives })).sort((a, b) => a.at - b.at);
+}
+
+/** The bus that somebody waits for, seen on its way: when it should reach the stop by its own position. */
+export function seenComing(line: Line, network: Network, board: string, leave: string, vehicles: readonly Vehicle[], now: number): Arrival[] {
+  const mine = vehicles.filter(({ lineId }) => lineId === line.id);
+  return line.directions.flatMap((direction) => {
+    const ids = direction.stops.map((stop) => network.tracks[direction.track]!.stops[stop]![0]);
+    const index = ids.indexOf(board);
+    return index >= 0 && ids.indexOf(leave, index + 1) > 0 ? liveArrivals(line, direction, network, mine, index, now) : [];
+  });
+}
+
 /** The part of a track between two of its stops, as flat coordinates. */
 export function stretch(track: Track, from: number, to: number): number[] {
   const start = pointOn(track, from);

@@ -1,6 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { city } from '../app.ts';
+import { isInModel } from '../domain/link.ts';
 import { FEED_IDS } from '../domain/model.ts';
+import { project } from '../domain/projection.ts';
 import type { CityState } from '../sources/catalog.ts';
 
 const subscribeAll = (listener: () => void) => {
@@ -26,6 +28,7 @@ function readAll(): CityState {
     longDistance: feeds.longDistance.state,
     metro: feeds.metro.state,
     warnings: feeds.warnings.state,
+    notices: feeds.notices.state,
   };
   last = next;
   return next;
@@ -52,4 +55,54 @@ export function useMedia(query: string): boolean {
     },
     () => matchMedia(query).matches,
   );
+}
+
+/** A position with a wider margin than this says nothing about streets. In a tunnel phones give those. */
+const EXACT_METRES = 120;
+/** Without news for this long, nobody knows where the phone is. */
+const STALE_MS = 25_000;
+
+/** Where the visitor is while `on`, or null when that is not known at this moment. */
+export function useMyPlace(on: boolean): { x: number; z: number } | null {
+  const [place, setPlace] = useState<{ x: number; z: number } | null>(null);
+  useEffect(() => {
+    if (!on || !('geolocation' in navigator)) return;
+    let stale = 0;
+    const watch = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        const [x, z] = project(coords.longitude, coords.latitude);
+        if (coords.accuracy > EXACT_METRES || !isInModel(x, z)) return;
+        clearTimeout(stale);
+        stale = window.setTimeout(() => setPlace(null), STALE_MS);
+        setPlace({ x, z });
+      },
+      () => setPlace(null),
+      { enableHighAccuracy: true, maximumAge: 4_000 },
+    );
+    return () => (navigator.geolocation.clearWatch(watch), clearTimeout(stale), setPlace(null));
+  }, [on]);
+  return place;
+}
+
+/** Keeps the screen on while `on`, where the browser can. The lock is lost when the page is hidden, so it is taken again. */
+export function useScreenOn(on: boolean): void {
+  useEffect(() => {
+    if (!on || !('wakeLock' in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let over = false;
+    const take = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.wakeLock.request('screen').then(
+        (taken) => (over ? void taken.release() : void (lock = taken)),
+        () => {}, // Low battery, usually. The panel says that the screen should stay on.
+      );
+    };
+    take();
+    document.addEventListener('visibilitychange', take);
+    return () => {
+      over = true;
+      document.removeEventListener('visibilitychange', take);
+      void lock?.release();
+    };
+  }, [on]);
 }

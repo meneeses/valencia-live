@@ -27,6 +27,8 @@ interface Shot {
   line?: string;
   /** Plans a trip between these two. */
   trip?: [string, string];
+  /** Opens the falles in the panel about the city. */
+  terreta?: boolean;
 }
 
 const LAPTOP = { width: 1440, height: 810 };
@@ -43,14 +45,16 @@ const SHOTS: Shot[] = [
   { path: 'docs/search.png', ...LAPTOP, minutes: 11 * 60, search: 'estació del nord' },
   { path: 'docs/line.png', ...LAPTOP, minutes: 11 * 60, line: 'bus-95' },
   { path: 'docs/trip.png', ...LAPTOP, minutes: 11 * 60, trip: ['estació del nord', 'malvarrosa'] },
+  { path: 'docs/terreta.png', ...LAPTOP, minutes: 11 * 60, terreta: true },
   { path: 'docs/unplugged.png', ...LAPTOP, minutes: 12.5 * 60, panel: true, unplug: [/Renfe live map/, /Renfe open feed/, /Valenbisi/] },
+  { path: 'docs/mobile-trip.png', width: 390, height: 844, minutes: 11 * 60, trip: ['estació del nord', 'malvarrosa'] },
   { path: 'docs/mobile.png', width: 390, height: 844, minutes: 12.5 * 60 },
   {
     path: 'public/og.jpg',
     width: 1200,
     height: 630,
     minutes: 15 * 60,
-    css: '.corner, .panel, .tools, .map-tools, .credits { display: none !important } .headline { zoom: 1.25 }',
+    css: '.panel, .tools, .map-tools, .credits { display: none !important } .headline { zoom: 1.25 }',
   },
 ];
 
@@ -94,13 +98,18 @@ async function followTrain(page: Page): Promise<void> {
 
 const only = process.argv.slice(2);
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
-for (const { path, width, height, minutes, view, css, unplug = [], panel, follow, search, line, trip } of SHOTS) {
+for (const { path, width, height, minutes, view, css, unplug = [], panel, follow, search, line, trip, terreta } of SHOTS) {
   if (only.length && !only.some((name) => path.includes(name))) continue;
-  const page = await browser.newPage({ viewport: { width, height } });
+  const page = await browser.newPage({ viewport: { width, height }, locale: 'en-GB' });
   await page.goto(`${URL_BASE}?notour`);
   await page.waitForSelector('[data-ready=true]');
+  await page.locator('.map-tools button').nth(1).click();
   await page.locator('.track input').fill(String(minutes));
-  if (panel) await page.locator('.sources-chip').click();
+  await page.locator('.city .quiet').click();
+  if (panel) {
+    await page.locator('.menu-button').click();
+    await page.locator('.menu li button').nth(5).click();
+  }
   if (view) await page.evaluate((next) => void ((window as unknown as Hook).scene.rig.view = next), view);
   await page.waitForTimeout(8_000);
   if (follow) await followTrain(page);
@@ -117,13 +126,21 @@ for (const { path, width, height, minutes, view, css, unplug = [], panel, follow
     await page.waitForTimeout(7_000);
   }
   if (trip) {
-    await page.locator('.ways-in button').nth(1).click();
-    for (const [i, place] of trip.entries()) {
-      await page.locator('.trip input').nth(i).fill(place);
-      await page.waitForTimeout(1_500);
-      await page.keyboard.press('Enter');
-    }
+    await page.getByRole('combobox').fill(trip[1]);
+    await page.waitForTimeout(1_500);
+    await page.keyboard.press('Enter');
+    await page.locator('.trip input').first().fill(trip[0]);
+    await page.waitForTimeout(1_500);
+    await page.keyboard.press('Enter');
+    await page.locator('.journeys button').first().click();
     await page.waitForTimeout(6_000);
+  }
+  if (terreta) {
+    await page.locator('.ways-in button').nth(4).click();
+    await page.locator('.terreta .chips button').first().click();
+    await page.waitForTimeout(4_000);
+    await page.locator('.terreta .spots button').nth(1).click();
+    await page.waitForTimeout(4_000);
   }
   for (const name of unplug) await page.getByRole('switch', { name }).first().click();
   if (unplug.length) await page.waitForTimeout(12_000);
