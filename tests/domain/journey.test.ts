@@ -6,7 +6,7 @@ import type { Network, Timetable } from '../../src/domain/timetable.ts';
 import { linesOf, ridesBetween } from '../../src/domain/lines.ts';
 import { nearbyStops } from '../../src/domain/nearby.ts';
 import { Streets, type StreetIndex, type StreetSquare } from '../../src/domain/streets.ts';
-import { network, readTimetable } from '../helpers.ts';
+import { network, onDay, readTimetable, workingDay } from '../helpers.ts';
 
 /** Two lines that cross: one goes east, the other north from its middle. */
 const cross: Network = {
@@ -77,7 +77,10 @@ describe('plan', () => {
 });
 
 describe('through the real city', () => {
-  const web = weave([readTimetable('bus'), readTimetable('metro'), readTimetable('trains')], network, ten);
+  const tables = [readTimetable('bus'), readTimetable('metro'), readTimetable('trains')];
+  const day = workingDay(...tables);
+  const ten = onDay(day, '10:00');
+  const web = weave(tables, network, ten);
   const at = (lon: number, lat: number) => {
     const [x, z] = project(lon, lat);
     return { x, z };
@@ -110,7 +113,7 @@ describe('through the real city', () => {
   const campus = at(-0.3436, 39.4811);
 
   it('walks along the streets, and to the doors of the metro', () => {
-    const real = weave([readTimetable('bus'), readTimetable('metro'), readTimetable('trains')], network, ten, index.doors);
+    const real = weave(tables, network, ten, index.doors);
     const found = journeys(real, ruzafa, campus, ten, 4, groundOf(streets, ruzafa, campus));
     expect(found.length).toBeGreaterThan(0);
     for (const journey of found) {
@@ -120,8 +123,7 @@ describe('through the real city', () => {
   });
 
   it('gets there in time when that is the question, and no earlier than it must', () => {
-    const by = Date.parse('2026-12-28T09:00:00+01:00');
-    const tables = [readTimetable('bus'), readTimetable('metro'), readTimetable('trains')];
+    const by = onDay(day, '09:00');
     const found = arrivingBy(weaveBefore(tables, network, by), ruzafa, campus, by);
     expect(found.length).toBeGreaterThan(1);
     for (const journey of found) (expectPossible(journey), expect(journey.end).toBeLessThanOrEqual(by));
@@ -132,10 +134,7 @@ describe('through the real city', () => {
   });
 
   it('says what each option is good for, and nothing about the others', () => {
-    // An ordinary Monday, with more than one way to go.
-    const monday = Date.parse('2026-12-28T10:00:00+01:00');
-    const usual = weave([readTimetable('bus'), readTimetable('metro'), readTimetable('trains')], network, monday);
-    const found = journeys(usual, centre, places.beach, monday, 5);
+    const found = journeys(web, centre, places.beach, ten, 5);
     expect(found.length).toBeGreaterThan(1);
     const merits = meritsOf(found);
     expect(merits.filter((merit) => merit === 'quickest')).toHaveLength(1);
@@ -145,7 +144,6 @@ describe('through the real city', () => {
   });
 
   it('says what leaves around a place, nearest stop first, each line and way once', () => {
-    const tables = [readTimetable('bus'), readTimetable('metro'), readTimetable('trains')];
     const stops = nearbyStops(linesOf(tables, network), network, [], ruzafa, ten);
     expect(stops.length).toBeGreaterThan(3);
     expect(stops.map(({ metres }) => metres)).toEqual(stops.map(({ metres }) => metres).toSorted((a, b) => a - b));

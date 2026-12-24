@@ -14,6 +14,10 @@ export function openZip(path) {
   };
   const tail = read(Math.max(0, size - 66_000), Math.min(size, 66_000));
   const end = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (end < 0) {
+    closeSync(file);
+    throw new Error(`Not a whole zip file: ${path}`);
+  }
   const directory = read(tail.readUInt32LE(end + 16), tail.readUInt32LE(end + 12));
   const entries = new Map();
   for (let at = 0; at < directory.length; ) {
@@ -40,7 +44,7 @@ export function openZip(path) {
       else if (line) yield Object.fromEntries(header.map((key, i) => [key, cells[i] ?? '']));
     }
   }
-  return { rows };
+  return { names: [...entries.keys()], rows };
 }
 
 /** A comma between quotes belongs to the text. */

@@ -1,11 +1,10 @@
 // The railways of the map as a graph, to find how a train really gets from one stop to the next.
 // Metrovalencia's own shapes go from station to station in straight lines.
-import { readFileSync, readdirSync } from 'node:fs';
-import { VectorTile } from '@mapbox/vector-tile';
-import { PbfReader } from 'pbf';
+import { readFileSync } from 'node:fs';
 import { DETAIL_ZOOM, project } from '../region-config.mjs';
 
-const CACHE = '.cache/region';
+/** Written by scripts/rails-extract.mjs. */
+const RAILS = JSON.parse(readFileSync(new URL('../data/rails.json', import.meta.url), 'utf8'));
 const STEP = 12;
 /** Tiles cut the tracks and round the ends: points this close belong together. */
 const JOIN = 20;
@@ -34,24 +33,17 @@ export function railGraph(kind) {
     points.push([x, z]);
   };
 
-  for (const file of readdirSync(CACHE).filter((name) => name.startsWith(`${DETAIL_ZOOM}-`))) {
-    const [, tx, ty] = file.replace('.pbf', '').split('-').map(Number);
-    const layer = new VectorTile(new PbfReader(readFileSync(`${CACHE}/${file}`))).layers.transportation;
-    for (let i = 0; i < (layer?.length ?? 0); i++) {
-      const feature = layer.feature(i);
-      if (feature.properties.class !== kind) continue;
-      for (const line of feature.loadGeometry()) {
-        const metres = line.map(({ x, y }) => {
-          const lon = ((tx + x / 4096) / 2 ** DETAIL_ZOOM) * 360 - 180;
-          const n = Math.PI * (1 - (2 * (ty + y / 4096)) / 2 ** DETAIL_ZOOM);
-          return project(lon, (Math.atan(Math.sinh(n)) * 180) / Math.PI);
-        });
-        for (let k = 1; k < metres.length; k++) {
-          const [[ax, az], [bx, bz]] = [metres[k - 1], metres[k]];
-          const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / STEP));
-          for (let s = 0; s <= steps; s++) add(ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps);
-        }
-      }
+  for (const [tx, ty, ...line] of RAILS[kind]) {
+    const metres = [];
+    for (let i = 0; i < line.length; i += 2) {
+      const lon = ((tx + line[i] / 4096) / 2 ** DETAIL_ZOOM) * 360 - 180;
+      const n = Math.PI * (1 - (2 * (ty + line[i + 1] / 4096)) / 2 ** DETAIL_ZOOM);
+      metres.push(project(lon, (Math.atan(Math.sinh(n)) * 180) / Math.PI));
+    }
+    for (let k = 1; k < metres.length; k++) {
+      const [[ax, az], [bx, bz]] = [metres[k - 1], metres[k]];
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / STEP));
+      for (let s = 0; s <= steps; s++) add(ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps);
     }
   }
 

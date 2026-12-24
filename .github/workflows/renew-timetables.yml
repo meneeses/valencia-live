@@ -1,0 +1,91 @@
+name: Renew timetables
+
+# The operators' timetables end every few weeks. This builds the new ones, checks them, and proposes
+# them in a pull request. It never touches main itself: a push there publishes the site.
+
+on:
+  schedule:
+    # Mondays, 04:23 UTC. Scheduled runs use the version of this file on the default branch.
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renew-timetables
+
+env:
+  BRANCH: renew-timetables
+  DATA: public/transit src/data/tracks.json src/data/network.json
+
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          # Only the last step may write, and it gets its own token.
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Download the timetables
+        run: npm run transit:fetch
+      - name: Build
+        run: node --max-old-space-size=5000 scripts/transit-build.mjs
+      - name: Compare with the current ones
+        run: |
+          set -o pipefail
+          npm run --silent transit:check | tee "$RUNNER_TEMP/summary.txt"
+          cat "$RUNNER_TEMP/summary.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: See whether anything changed
+        id: diff
+        run: |
+          if [ -n "$(git status --porcelain -- $DATA)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing changed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Open or update the pull request
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh auth setup-git
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -C "$BRANCH"
+          git add -- $DATA
+          git commit -m 'Renew the timetables'
+          # The branch belongs to this workflow: last week's proposal, if still open, is replaced.
+          git push --force origin "$BRANCH"
+          {
+            echo 'New timetables from the operators, built by the weekly workflow.'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/summary.txt"
+            echo '```'
+            echo
+            echo "Tests, typecheck and build passed in [this run]($RUN). Pull requests opened by a workflow do not start the CI workflow, so it shows no checks here."
+            echo
+            echo 'Merging publishes the site.'
+          } > "$RUNNER_TEMP/body.md"
+          if [ -n "$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$BRANCH" --base "$BASE" --title 'Renew the timetables' --body-file "$RUNNER_TEMP/body.md"
+          fi
