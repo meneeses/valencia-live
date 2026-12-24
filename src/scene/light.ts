@@ -41,9 +41,9 @@ const STOPS: readonly Stop[] = [
   // Just after sunset the west still glows: walls that face it stay warm, the others turn blue.
   { altitude: -4, exposure: 1.3, key: '#c794b4', keyIntensity: 1.15, skyFill: '#6473c0', groundFill: '#5c4466', fillIntensity: 1.05, zenith: '#2c4289', horizon: '#c98a9c', glow: '#ff8468', night: 0.86 },
   { altitude: -1, exposure: 1.32, key: '#ffa679', keyIntensity: 2.3, skyFill: '#8a93d2', groundFill: '#7d5866', fillIntensity: 1.15, zenith: '#4663ad', horizon: '#f0a98c', glow: '#ff9259', night: 0.6 },
-  { altitude: 4, exposure: 1.32, key: '#ffb067', keyIntensity: 4.3, skyFill: '#d3cfe6', groundFill: '#cf9a76', fillIntensity: 1.8, zenith: '#5e8fd0', horizon: '#f8d3aa', glow: '#ffb469', night: 0.12 },
-  { altitude: 14, exposure: 1.14, key: '#ffdcae', keyIntensity: 4.3, skyFill: '#a9c6f2', groundFill: '#d9b48e', fillIntensity: 1.5, zenith: '#4a93dc', horizon: '#c9e0ef', glow: '#ffe2b3', night: 0 },
-  { altitude: 45, exposure: 1.05, key: '#fff3dd', keyIntensity: 4.3, skyFill: '#afd0f8', groundFill: '#dcbf98', fillIntensity: 1.5, zenith: '#3487dc', horizon: '#bfdff2', glow: '#fff3da', night: 0 },
+  { altitude: 4, exposure: 1.32, key: '#ffb067', keyIntensity: 4.6, skyFill: '#b9bfe6', groundFill: '#c98f6c', fillIntensity: 1.5, zenith: '#5e8fd0', horizon: '#f8d3aa', glow: '#ffb469', night: 0.12 },
+  { altitude: 14, exposure: 1.08, key: '#ffd9a6', keyIntensity: 4.6, skyFill: '#98bcf4', groundFill: '#cfa87f', fillIntensity: 1.22, zenith: '#4a93dc', horizon: '#c9e0ef', glow: '#ffe2b3', night: 0 },
+  { altitude: 45, exposure: 0.99, key: '#fff0d4', keyIntensity: 4.6, skyFill: '#a0c8fa', groundFill: '#d6b78c', fillIntensity: 1.25, zenith: '#3487dc', horizon: '#bfdff2', glow: '#fff3da', night: 0 },
 ];
 
 export function directionOf({ altitude, azimuth }: SunPosition, target = new Vector3()): Vector3 {

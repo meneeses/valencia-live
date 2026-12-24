@@ -9,6 +9,7 @@ import {
   ShaderMaterial,
   Vector2,
   WebGLRenderTarget,
+  DoubleSide,
   type IUniform,
   type Object3D,
   type Texture,
@@ -29,18 +30,21 @@ export interface Area {
 export class Silhouette {
   readonly #targets: [WebGLRenderTarget, WebGLRenderTarget];
   readonly #camera = new OrthographicCamera(-1, 1, 1, -1, 1, 1_000);
-  readonly #paint = new MeshBasicMaterial({ color: '#ffffff', depthTest: false, toneMapped: false });
+  readonly #paint = new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide, depthTest: false, toneMapped: false });
   readonly #scene = new Scene();
   readonly #screen = new Scene();
   readonly #blur: ShaderMaterial;
   readonly #size: number;
   readonly #steps: readonly number[];
+  #last: WebGLRenderTarget | null = null;
 
-  constructor(size: number, blurSteps: readonly number[]) {
+  /** `samples` places the edge more finely than the pixels of the picture. */
+  constructor(size: number, blurSteps: readonly number[], samples = 0) {
     this.#size = size;
     this.#steps = blurSteps;
     const target = () => new WebGLRenderTarget(size, size, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
     this.#targets = [target(), target()];
+    this.#targets[0].samples = samples;
     this.#camera.up.set(0, 0, -1);
     this.#scene.overrideMaterial = this.#paint;
     this.#scene.matrixWorldAutoUpdate = false;
@@ -93,9 +97,17 @@ export class Silhouette {
     }
     renderer.setRenderTarget(null);
     renderer.autoClear = autoClear;
+    this.#last = from;
     into.image.value = from.texture;
     // The camera looks down with north up, so v grows towards the north.
     into.area.value = [minX, minZ + size, 1 / size, -1 / size];
+  }
+
+  /** For a picture that is painted only once: gives back all the memory but the picture. */
+  finish(): void {
+    for (const target of this.#targets) if (target !== this.#last) target.dispose();
+    this.#paint.dispose();
+    this.#blur.dispose();
   }
 
   dispose(): void {

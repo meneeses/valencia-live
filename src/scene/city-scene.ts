@@ -72,6 +72,8 @@ const KEYBOARD_REACH_PX = 300;
 const RING_FROM_METRES = 600;
 /** Shadows of vehicles on the move are refreshed this often, not on every frame. */
 const SHADOW_SECONDS = 0.12;
+/** How far away the lamp that stands for the sun hangs. */
+const SUN_METRES = 12_000;
 const SHADOW_STEP = 1.35;
 
 /** Owns the WebGL side. Knows the domain model, and nothing about feeds, React or the network. */
@@ -144,7 +146,6 @@ export class CityScene {
 
     this.#sun.castShadow = true;
     this.#sun.shadow.mapSize.setScalar(lite ? 2048 : 4096);
-    this.#sun.shadow.bias = -0.0006;
     this.#scene.fog = this.#fog;
     this.#scene.add(this.#sun, this.#sun.target, this.#fill);
 
@@ -466,11 +467,16 @@ export class CityScene {
       const camera = this.#sun.shadow.camera;
       camera.left = camera.bottom = -spread;
       camera.right = camera.top = spread;
-      camera.near = 10;
-      camera.far = 24_000;
+      // Only as deep as the city below: the slack that keeps a roof from shading itself is then a
+      // matter of a texel, and shadows start at the foot of what throws them.
+      camera.near = Math.max(10, SUN_METRES - spread * 1.6 - 1_500);
+      camera.far = SUN_METRES + spread * 1.6 + 1_500;
+      const texel = (2 * spread) / this.#sun.shadow.mapSize.x;
+      this.#sun.shadow.bias = -(0.1 + 1.5 * texel) / (camera.far - camera.near);
+      this.#sun.shadow.normalBias = 1.5 * texel;
       camera.updateProjectionMatrix();
-      this.#sun.target.position.copy(this.#onShadowTexel(target.x, target.z, (2 * spread) / this.#sun.shadow.mapSize.x));
-      this.#sun.position.copy(this.#sun.target.position).addScaledVector(this.#lightDirection, 12_000);
+      this.#sun.target.position.copy(this.#onShadowTexel(target.x, target.z, texel));
+      this.#sun.position.copy(this.#sun.target.position).addScaledVector(this.#lightDirection, SUN_METRES);
       this.#renderer.shadowMap.needsUpdate = true;
     }
   }

@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, type MeshLambertMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { TransitMode } from '../domain/transit.ts';
-import { litMaterial } from './materials.ts';
+import { litMaterial, uniforms } from './materials.ts';
 
 /** What each kind of vehicle is made of. Sizes are those of the real ones, in metres. */
 export interface Stock {
@@ -17,7 +17,7 @@ const train = (count: number, head: number, middle: number): Stock['cars'] =>
 
 export const STOCK: Record<TransitMode, Stock> = {
   // A twelve-metre city bus.
-  bus: { cars: [{ length: 12, part: 'head' }], gap: 0, head: () => dress(body(12, 2.55, 3.1, [[0.985, 0.0], [1, 0.30], [0.985, 0.72], [0.95, 0.94]], 0.32), [...axle(3.5, 0.48), ...axle(-3.1, 0.48), ...roofUnits(3.02, [[-2.6, 3.0], [1.9, 2.0]])]), middle: null },
+  bus: { cars: [{ length: 12, part: 'head' }], gap: 0, head: () => dress(body(12, 2.55, 3.1, [[0.985, 0.0], [1, 0.30], [0.985, 0.72], [0.95, 0.94]], 0.32), [...axle(3.5, 0.48), ...axle(-3.1, 0.48), ...mirrors(5.75, 2.35), ...roofUnits(3.02, [[-2.6, 3.0], [1.9, 2.0]])]), middle: null },
   // Civia, five cars and 98 metres.
   commuter: { cars: train(5, 22, 18), gap: 0.7, head: () => dress(body(22, 2.94, 4.2, [[0.955, 0], [0.99, 0.16], [1, 0.36], [0.965, 0.62], [0.92, 0.86]], 0.62), [...bogie(7), ...bogie(-7.4), ...roofUnits(4.1, [[-5, 5], [2.5, 3.4]])]), middle: () => dress(body(18, 2.94, 4.2, [], 0.62), [...bogie(-7.4), ...bogie(7.4), ...roofUnits(4.1, [[3.5, 4.5]]), ...pantograph(4.2, -4)]) },
   // A 200-metre high-speed train, long nose included.
@@ -38,8 +38,20 @@ function dress(shell: BufferGeometry, extras: readonly (readonly [BufferGeometry
   return mergeGeometries([marked(shell, 0), ...extras.map(([geometry, part]) => marked(geometry, part))]);
 }
 
-const axle = (z: number, radius: number): [BufferGeometry, 1][] =>
-  [-1.12, 1.12].map((x) => [new CylinderGeometry(radius, radius, 0.32, 12).rotateZ(Math.PI / 2).translate(x, radius, z), 1]);
+/** Two wheels, each with a hub and the dark arch that it turns in. */
+const axle = (z: number, radius: number): [BufferGeometry, 1 | 2][] =>
+  [-1, 1].flatMap((side): [BufferGeometry, 1 | 2][] => [
+    [new CylinderGeometry(radius * 1.28, radius * 1.28, 0.04, 14, 1, false, side > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).translate(side * 1.275, radius * 0.9, z), 1],
+    [new CylinderGeometry(radius, radius, 0.32, 14).rotateZ(Math.PI / 2).translate(side * 1.14, radius, z), 1],
+    [new CylinderGeometry(radius * 0.5, radius * 0.5, 0.05, 10).rotateZ(Math.PI / 2).translate(side * 1.31, radius, z), 2],
+  ]);
+
+/** Mirrors on their arms, like the ears of the bus. */
+const mirrors = (z: number, y: number): [BufferGeometry, 1][] =>
+  [-1, 1].flatMap((side): [BufferGeometry, 1][] => [
+    [new BoxGeometry(0.4, 0.06, 0.06).translate(side * 1.32, y + 0.28, z + 0.1), 1],
+    [new BoxGeometry(0.16, 0.52, 0.22).translate(side * 1.5, y, z + 0.16), 1],
+  ]);
 
 const bogie = (z: number, height = 0.75): [BufferGeometry, 1][] => [
   [new BoxGeometry(2.1, height * 0.6, 3).translate(0, height * 0.6, z), 1],
@@ -125,9 +137,10 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
     {
       vertexHead: 'attribute vec4 livery; attribute float part; varying vec4 vLivery; varying vec3 vAt; flat varying float vPart;',
       vertex: 'vLivery = livery; vAt = position; vPart = part;',
-      fragmentHead: 'varying vec4 vLivery; varying vec3 vAt; flat varying float vPart;',
+      uniforms: { uHorizon: uniforms.horizon, uZenith: uniforms.zenith, uKey: uniforms.key, uSun: uniforms.sun },
+      fragmentHead: 'uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uKey; uniform vec3 uSun; varying vec4 vLivery; varying vec3 vAt; flat varying float vPart;',
       color: /* glsl */ `
-        // A vehicle from the timetable is a drawing of where it should be, so it has the plain colour of its line.
+        // A vehicle from the timetable is a drawing of where it should be, so all of it is tinted with its line.
         bool certain = vLivery.a > 0.5;
         float up = (vAt.y - ${glsl(min.y)}) / ${glsl(max.y - min.y)};
         vec3 face = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
@@ -141,7 +154,11 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
         // Buses are red in the city, and as yellow as their signs outside it.
         vec3 paint = mix(body, line, ${mode === 'bus' ? 'step(0.2, line.g)' : mode === 'longDistance' ? 'step(0.20, up) * step(up, 0.34)' : 'step(0.10, up) * step(up, 0.38)'});
         ${mode === 'bus' ? 'paint = mix(paint, vec3(0.94, 0.92, 0.88), step(up, 0.10) + step(0.86, up));' : ''}
-        paint = mix(paint, vec3(0.16, 0.21, 0.28), window);
+        // Darker along the skirt, where the road throws its dirt.
+        paint *= mix(0.72, 1.0, smoothstep(0.0, 0.22, up));
+        paint = mix(paint, vec3(0.045, 0.060, 0.080), window);
+        // A gap in the rubber above and below the glass.
+        paint *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.012, abs(up - 0.81))) * (1.0 - float(isRoof));
         // Doors, a shade lighter than the side they are in.
         float door = step(abs(fract(vAt.z / 5.6 + 0.5) - 0.5), 0.10) * step(up, 0.80);
         paint = mix(paint, paint * 0.6 + 0.28, door * 0.5 * (front ? 0.0 : 1.0));
@@ -150,12 +167,27 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
           window = 0.0;
           paint = vPart < 1.5 ? vec3(0.09, 0.10, 0.11) : vec3(0.72, 0.73, 0.74);
         }
-        diffuseColor.rgb = certain ? paint : mix(paint, mix(line, vec3(1.0), 0.18), 0.88);
+        // Glass and lacquer hold the sky, more of it the flatter one looks along them.
+        vec3 look = normalize(vWorld - cameraPosition);
+        float glancing = pow(1.0 - abs(dot(look, face)), 3.0);
+        vec3 bounced = reflect(look, face);
+        vec3 sky = mix(uHorizon, uZenith, clamp(bounced.y * 1.4 + 0.2, 0.0, 1.0));
+        float shine = vPart > 0.5 ? 0.0 : window > 0.5 ? 0.14 + 0.66 * glancing : isRoof ? 0.0 : 0.03 + 0.30 * glancing;
+        paint = mix(paint, sky, shine);
+        paint += uKey * pow(max(dot(bounced, uSun), 0.0), 60.0) * (vPart > 0.5 || isRoof ? 0.0 : 0.5);
+        diffuseColor.rgb = certain ? paint : mix(paint, mix(line, vec3(1.0), 0.18), 0.58);
       `,
       emissive: /* glsl */ `
         totalEmissiveRadiance += vec3(1.0, 0.86, 0.62) * window * (front ? 0.2 : 1.0) * uNight * 1.3 * (certain ? 1.0 : 0.4);
         float headlight = step(${glsl(max.z * 0.93)}, vAt.z) * step(0.12, up) * step(up, 0.30) * step(0.55, abs(vAt.x));
         totalEmissiveRadiance += vec3(1.0, 0.95, 0.82) * headlight * (0.35 + uNight * 2.2);
+        // Two red lamps at the back, and by day too the sign that says where it goes.
+        bool back = vAt.z < ${glsl(min.z * 0.965)};
+        totalEmissiveRadiance += vec3(1.0, 0.05, 0.02) * (back && up > 0.22 && up < 0.34 && abs(vAt.x) > 0.75 ? 0.35 + uNight * 1.2 : 0.0);
+        ${mode === 'bus' ? `if (vAt.z > ${glsl(max.z * 0.9)} && up > 0.795 && up < 0.88 && abs(vAt.x) < 0.85) {
+          diffuseColor.rgb = vec3(0.02);
+          totalEmissiveRadiance += vec3(1.0, 0.55, 0.08) * step(0.35, fract(vAt.x * 5.5)) * step(0.812, up) * step(up, 0.862) * (certain ? 0.9 : 0.3);
+        }` : ''}
         totalEmissiveRadiance += line * uNight * 0.18;
       `,
     },

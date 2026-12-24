@@ -79,7 +79,9 @@ export class Region {
     const size = Math.max((near.columns - 1) * near.step, (near.rows - 1) * near.step);
     const water = this.group.children.filter((child) => child.renderOrder === -109);
     this.group.updateMatrixWorld(true);
-    new Silhouette(1024, [1, 1.6, 2.2, 2.6]).paint(renderer, water, { minX: near.minX, minZ: near.minZ, size }, { image: uniforms.shore, area: uniforms.shoreArea });
+    const shore = new Silhouette(this.#options.lite ? 1024 : 2048, [1, 1.6, 2.2, 2.6], 4);
+    shore.paint(renderer, water, { minX: near.minX, minZ: near.minZ, size }, { image: uniforms.shore, area: uniforms.shoreArea });
+    shore.finish();
   }
 
   /** Call on every frame. Says whether anything that casts a shadow has changed. */

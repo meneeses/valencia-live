@@ -46,7 +46,7 @@ npm run build        # static files in dist/, plus the function in api/
 | Metrobús, to the towns around the city | What its own web app says at a stop: minutes, position and how full it is | Live, for the bus of a trip and at the stop that is open. Everywhere else the official timetable, labelled as such |
 | Cercanías | Renfe's live map, else its open GTFS-Realtime feed, else the timetable | Live with delay, live without delay, or timetable |
 | Long distance | Renfe's live map | Live |
-| Metro and tram | Metrovalencia's official timetable | Timetable, always: plain in the colour of the line, never called live |
+| Metro and tram | Metrovalencia's official timetable | Timetable, always: tinted with the colour of the line, never called live |
 
 A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 25 seconds at most and never past the next stop, then it waits. After four minutes of silence it goes away. The published timetables end, some after a few weeks (`npm run transit:check` says when); after that day the source fails with that reason instead of inventing trains. A weekly workflow [renews them](#renewing-the-timetables).
 
@@ -132,6 +132,8 @@ The first screen asks one question, *where to?*, and has five shortcuts: home, w
 **Detail goes where the camera is.** Trees have three levels and cars two, by distance. Buildings are fully solid except while they fade in or stand before a followed vehicle, because a surface that may have holes keeps the graphics card from skipping what lies behind it. Values that are the same all over a triangle are taken from its first corner (`WEBGL_provoking_vertex`): with the default, Direct3D needs an extra stage, which cost up to a quarter of a frame.
 
 **Following keeps the vehicle in sight.** The camera settles behind it at a distance that depends on its length, and buildings and trees in between are not drawn inside a cone around it. Zooming and turning still work.
+
+**Leaves, grass, asphalt, waves and clouds are drawn too.** They all read one small sheet of random numbers that is made when the page opens, where they used to work out the noise for every pixel. That paid for the detail: on a weak laptop chip with the screen of a phone, a frame costs within 4 percent of what it did in the city and about 7 percent more over open sea. Nothing extra is downloaded.
 
 **Facades are drawn, not downloaded.** Windows, shutters, balconies, shops and roof tiles come from the shader, laid out along the outline of each building. That is why a town of 100,000 buildings fits in 3 MB, and why no facade is the real one.
 

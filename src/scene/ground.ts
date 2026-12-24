@@ -13,7 +13,7 @@ const LAND_COLOR = /* glsl */ `
   float pixel = max(fwidth(p.x), fwidth(p.y));
   // Built-up ground, known from the soft shade that buildings cast around them.
   float built = smoothstep(0.02, 0.22, builtAround(p));
-  vec3 paving = vec3(0.80, 0.74, 0.62);
+  vec3 paving = vec3(0.66, 0.60, 0.50);
   vec3 ground;
 
   // Market gardens: a patchwork of narrow strips, each district with its own direction.
@@ -51,13 +51,29 @@ const LAND_COLOR = /* glsl */ `
   } else if (vKind == TOWN || vKind == INDUSTRY || vKind == APRON) {
     float slab = hash(floor(p / 24.0));
     ground = vKind == TOWN ? paving : vKind == INDUSTRY ? vec3(0.70, 0.67, 0.61) : vec3(0.66, 0.65, 0.62);
-    ground *= 0.97 + 0.05 * slab * (1.0 - smoothstep(6.0, 30.0, pixel));
+    ground *= 0.94 + 0.10 * slab * (1.0 - smoothstep(6.0, 30.0, pixel));
+    // Pavements of hydraulic tile, once one can see them.
+    if (vKind == TOWN && pixel < 0.45) {
+      vec2 tile = p / 1.2;
+      float joint = share(tile.x, 0.04, 0.96, pixel / 1.2) * share(tile.y, 0.04, 0.96, pixel / 1.2);
+      ground *= mix(1.0, (0.78 + 0.22 * joint) * (0.95 + 0.10 * hash(floor(tile))), 1.0 - smoothstep(0.18, 0.45, pixel));
+    }
   } else if (vKind == PARK || vKind == WILD) {
+    // Lawns in the sun turn pale and yellow, in the hollows they stay deep green.
+    float dry = pixel < 40.0 ? soft(p / 83.0 + 3.0) : 0.5;
     float clump = pixel < 18.0 ? (pixel < 3.0 ? mix(soft(p / 9.0), 0.5, smoothstep(1.5, 3.0, pixel)) : 0.5) * 0.35 + soft(p / 31.0 + 0.4) * 0.65 : 0.5;
     float blades = pixel < 0.7 ? soft(p / 0.7) * (1.0 - smoothstep(0.15, 0.7, pixel)) : 0.0;
     float seen = 1.0 - smoothstep(4.0, 18.0, pixel);
-    ground = vKind == PARK ? vec3(0.34, 0.55, 0.22) : vec3(0.42, 0.48, 0.24);
-    ground *= mix(1.0, 0.70 + 0.55 * clump, seen) * (0.94 + 0.12 * blades);
+    ground = vKind == PARK ? mix(vec3(0.17, 0.33, 0.08), vec3(0.36, 0.43, 0.15), smoothstep(0.30, 0.85, dry)) : mix(vec3(0.27, 0.35, 0.13), vec3(0.47, 0.44, 0.23), dry);
+    ground *= mix(1.0, 0.62 + 0.72 * clump, seen);
+    if (pixel < 0.7) {
+      // Blades lie every way the wind has combed them, with a daisy here and there.
+      float comb = soft(vec2(p.x * 3.1 + p.y * 1.2, p.y * 0.9 - p.x * 0.4)) * 0.6 + blades * 0.4;
+      ground *= mix(1.0, 0.72 + 0.56 * comb, 1.0 - smoothstep(0.12, 0.7, pixel));
+      vec2 bed = p / 0.55;
+      float daisy = step(0.988, hash(floor(bed))) * smoothstep(0.30, 0.18, length(fract(bed) - 0.5)) * step(0.45, clump);
+      ground = mix(ground, vec3(0.92, 0.90, 0.80), daisy * (1.0 - smoothstep(0.08, 0.28, pixel)));
+    }
   } else if (vKind == DRY) {
     // The bed of a rambla: pale gravel, braided by the last flood, with reeds where some damp is left.
     float bend = sin(p.x / 47.0 + 1.6 * sin(p.y / 83.0)) + sin(p.y / 39.0 + 1.4 * sin(p.x / 71.0));
@@ -68,7 +84,12 @@ const LAND_COLOR = /* glsl */ `
     float reeds = step(0.62, hash(floor(p / 7.0)) * 0.55 + hash(floor(p / 23.0 + 0.5)) * 0.45) * braid;
     ground = mix(ground, mix(vec3(0.42, 0.46, 0.24), vec3(0.53, 0.52, 0.30), hash(floor(p / 3.0))), mix(0.30 * braid, reeds * 0.85, seen));
   } else if (vKind == SAND) {
-    ground = vec3(0.90, 0.79, 0.56) * (0.97 + 0.06 * hash(floor(p / 3.0)) * (1.0 - smoothstep(1.0, 5.0, pixel)));
+    // Combed by the wind, and dark where the sea has just been.
+    float coast = 1.0 - texture2D(uShore, (p - uShoreArea.xy) * uShoreArea.zw).r;
+    float ripple = pixel < 6.0 ? soft(vec2(p.x / 9.0 + p.y / 21.0, p.y / 13.0)) : 0.5;
+    ground = mix(vec3(0.84, 0.70, 0.46), vec3(0.93, 0.82, 0.60), mix(0.5, ripple, 1.0 - smoothstep(2.0, 6.0, pixel)));
+    ground = mix(ground, vec3(0.52, 0.41, 0.26), smoothstep(0.60, 0.49, coast) * 0.75);
+    ground *= (0.97 + 0.06 * hash(floor(p / 3.0)) * (1.0 - smoothstep(1.0, 5.0, pixel)));
   } else if (vKind == PITCH) {
     ground = mix(vec3(0.27, 0.52, 0.22), vec3(0.33, 0.58, 0.27), step(0.5, fract(lie.x / 11.0)));
   } else {
@@ -140,10 +161,10 @@ function landMaterial(name: string, slopes: boolean, parameters: MeshLambertMate
   if (known) return known;
   const { water, color } = riceIn(new Date().getMonth() + 1);
   const material = groundMaterial(name, '#ffffff', {
-    uniforms: { uHorizon: uniforms.horizon, uZenith: uniforms.zenith, uRiceWater: { value: water }, uRice: { value: color } },
+    uniforms: { uShore: uniforms.shore, uShoreArea: uniforms.shoreArea, uHorizon: uniforms.horizon, uZenith: uniforms.zenith, uRiceWater: { value: water }, uRice: { value: color } },
     vertexHead: `attribute float kind; flat varying float vKind; ${slopes ? 'varying float vUp;' : ''}`,
     vertex: `vKind = kind; ${slopes ? 'vUp = normalize(normal).y;' : ''}`,
-    fragmentHead: `${defines([...GROUND_LAYERS, 'land'])}\nuniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uRice; uniform float uRiceWater; flat varying float vKind; float vShine = 0.0;\n${slopes ? SCRUB : ''}`,
+    fragmentHead: `${defines([...GROUND_LAYERS, 'land'])}\nuniform sampler2D uShore; uniform vec4 uShoreArea; uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uRice; uniform float uRiceWater; flat varying float vKind; float vShine = 0.0;\n${slopes ? SCRUB : ''}`,
     color: LAND_COLOR,
     emissive: LAND_GLOW,
   }, parameters);
@@ -162,7 +183,8 @@ const ROAD_COLOR = /* glsl */ `
   float along = vStrip.z;
   float pixel = fwidth(along) + fwidth(vWorld.x) + fwidth(vWorld.z);
   float near = 1.0 - smoothstep(1.5, 7.0, pixel);
-  vec3 surface = vec3(0.93, 0.88, 0.79);
+  // Narrow streets of the old town are paved from wall to wall.
+  vec3 surface = vec3(0.60, 0.55, 0.47);
   if (kind == RAIL || kind == TRANSIT) {
     vec3 ballast = vec3(0.50, 0.44, 0.38) * (0.9 + 0.2 * hash(floor(vWorld.xz * 1.5)) * near);
     float sleeper = step(0.55, fract(along / 1.6)) * (1.0 - step(0.62, across));
@@ -177,12 +199,21 @@ const ROAD_COLOR = /* glsl */ `
     float line = 1.0 - smoothstep(0.02, 0.03 + pixel * 0.01, across);
     float edge = kind == RUNWAY ? smoothstep(0.90, 0.93, across) * (1.0 - smoothstep(0.96, 0.98, across)) : 0.0;
     surface = mix(surface, kind == RUNWAY ? vec3(0.95) : vec3(0.90, 0.72, 0.15), max(line * dash, edge) * near);
-  } else if (kind <= SECONDARY) {
-    // The large ones are asphalt with lane lines; the small ones stay the colour of the model.
-    surface = kind == MOTORWAY ? vec3(0.66, 0.65, 0.65) : mix(surface, vec3(0.74, 0.72, 0.69), kind == TRUNK ? 0.8 : 0.35);
+  } else if (kind <= TERTIARY) {
+    // Asphalt, patched and worn, light enough for the lines of the buses to stand out on it.
+    float worn = pixel < 9.0 ? soft(vWorld.xz / 17.0) : 0.5;
+    surface = (kind == MOTORWAY ? vec3(0.27, 0.275, 0.29) : vec3(0.32, 0.32, 0.33)) * (0.88 + 0.24 * worn);
+    if (pixel < 0.8) surface *= 1.0 + 0.16 * (hash(floor(vWorld.xz * 5.0)) - 0.5) * (1.0 - smoothstep(0.2, 0.8, pixel));
     float dash = step(fract(along / 14.0), 0.42);
     float lane = (1.0 - smoothstep(0.012, 0.022, abs(across - 0.45))) * dash + (1.0 - smoothstep(0.012, 0.024, across));
     surface = mix(surface, vec3(0.99, 0.98, 0.94), lane * (1.0 - smoothstep(0.7, 2.6, pixel)));
+    // A pavement on both sides, behind its kerb.
+    if (kind != MOTORWAY) {
+      float side = smoothstep(0.795, 0.805 + pixel * 0.02, across);
+      float kerb = side * (1.0 - smoothstep(0.83, 0.84 + pixel * 0.02, across));
+      surface = mix(surface, vec3(0.66, 0.60, 0.50), side * 0.9);
+      surface = mix(surface, vec3(0.80, 0.77, 0.70), kerb * (1.0 - smoothstep(0.5, 2.0, pixel)));
+    }
     if (kind == MOTORWAY) surface = mix(surface, vec3(0.45, 0.52, 0.30), (1.0 - smoothstep(0.03, 0.07, across)) * near);
   }
   diffuseColor.rgb = surface;

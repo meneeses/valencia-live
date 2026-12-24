@@ -1,9 +1,13 @@
 import {
   Color,
+  DataTexture,
   DoubleSide,
   FrontSide,
+  LinearFilter,
   MeshDepthMaterial,
   MeshLambertMaterial,
+  RedFormat,
+  RepeatWrapping,
   ShaderMaterial,
   Vector2,
   Vector3,
@@ -15,7 +19,25 @@ import {
 } from 'three';
 
 /** Shared by reference: setting one value updates every material. */
+/** A sheet of thrown dice. Looking one up is much cheaper on a phone than working it out for every pixel. */
+function dice(): DataTexture {
+  const size = 256;
+  const values = new Uint8Array(size * size);
+  // Always the same throws, so that every visit shows the same city.
+  let seed = 20_231;
+  for (let i = 0; i < values.length; i++) {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    values[i] = seed >>> 24;
+  }
+  const texture = new DataTexture(values, size, size, RedFormat);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export const uniforms = {
+  dice: { value: dice() } as IUniform<Texture>,
   time: { value: 0 } as IUniform<number>,
   night: { value: 0 } as IUniform<number>,
   /** World metres per unit of viewing distance; keeps thin things visible from far away. */
@@ -25,7 +47,7 @@ export const uniforms = {
   occlusion: { value: null } as IUniform<Texture | null>,
   /** min x, min z, 1/width, 1/depth of the occlusion texture. */
   occlusionArea: { value: [0, 0, 1, 1] as number[] },
-  /** The coast, blurred: how close the sea is to land. Same layout as the occlusion. */
+  /** The water, blurred: 1 out at sea, 0.5 on the beach, 0 inland. Same layout as the occlusion. */
   shore: { value: null } as IUniform<Texture | null>,
   shoreArea: { value: [0, 0, 1, 1] as number[] },
   wind: { value: new Vector2(1, 0) },
@@ -81,6 +103,7 @@ export function litMaterial(name: string, parameters: MeshLambertMaterialParamet
   const material = new MeshLambertMaterial({ flatShading: true, ...parameters });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
+      uDice: uniforms.dice,
       uTime: uniforms.time,
       uNight: uniforms.night,
       uLift: uniforms.lift,
@@ -140,17 +163,18 @@ const GIVE_WAY = /* glsl */ `
 `;
 
 export const NOISE = /* glsl */ `
+  uniform sampler2D uDice;
   float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
   }
-  /** The same dice, blended from one square to the next: patches without corners. */
+  /** Dice from the sheet, blended from one square to the next: patches without corners. */
   float soft(vec2 p) {
     vec2 cell = floor(p);
     vec2 t = fract(p);
     t = t * t * (3.0 - 2.0 * t);
-    return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), t.x), mix(hash(cell + vec2(0.0, 1.0)), hash(cell + 1.0), t.x), t.y);
+    return texture2D(uDice, (cell + t + 0.5) / 256.0).r;
   }
   /**
    * How much of a pixel lies between \`from\` and \`to\` of a pattern that repeats every 1. The exact
@@ -191,6 +215,7 @@ export const skyMaterial = (): ShaderMaterial =>
     side: BackSide,
     depthWrite: false,
     uniforms: {
+      uDice: uniforms.dice,
       uNight: uniforms.night,
       uSun: uniforms.sun,
       uZenith: uniforms.zenith,
@@ -218,6 +243,15 @@ export const skyMaterial = (): ShaderMaterial =>
         // Fades out at the horizon, where the sky has to meet the haze over the ground.
         color += uGlow * (0.55 * pow(near, 7.0) * exp(-height * 3.0) + 0.5 * pow(near, 60.0)) * smoothstep(0.0, 0.16, height);
         color += uGlow * smoothstep(0.99965, 0.9998, near) * 3.0 * (1.0 - uNight);
+
+        // Fair-weather clouds on a flat ceiling: small and close together towards the horizon.
+        if (height > 0.015) {
+          vec2 ceiling = direction.xz / (height + 0.12) * 1.7 + vec2(uTime * 0.0035, 0.0);
+          float cloud = soft(ceiling) * 0.55 + soft(ceiling * 2.3 + 5.0) * 0.28 + soft(ceiling * 5.1 + 11.0) * 0.17;
+          float cover = smoothstep(0.52, 0.80, cloud) * smoothstep(0.015, 0.16, height);
+          vec3 lit = mix(uHorizon, vec3(1.0), 0.65 * (1.0 - uNight)) + uGlow * 0.35 * pow(near, 5.0);
+          color = mix(color, lit, cover * mix(0.80, 0.22, uNight));
+        }
 
         vec2 sphere = vec2(atan(direction.z, direction.x), asin(clamp(direction.y, -1.0, 1.0))) * 110.0;
         vec2 cell = floor(sphere);
