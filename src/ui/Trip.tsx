@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { loadStreets, type Ways } from '../app.ts';
 import { minutesInValencia, todayAt } from '../domain/clock.ts';
 import { arrivingBy, cycle, groundOf, journeys, meritsOf, onStreets, weave, weaveBefore, type Journey, type Ride } from '../domain/journey.ts';
-import { ridesBetween, seenComing, stretch } from '../domain/lines.ts';
+import { approachOf, callsOf, metrobusStop, onItsWay, type Approach, type Call, type OnItsWay } from '../domain/coming.ts';
+import { isMetrobus, onTheLine, ridesBetween, seenComing, stretch } from '../domain/lines.ts';
 import { project, unproject } from '../domain/projection.ts';
+import { pointOn, type Track } from '../domain/track.ts';
 import { isPublished, type Network } from '../domain/timetable.ts';
+import type { Vehicle } from '../domain/transit.ts';
 import type { Route } from '../scene/transit.ts';
 import type { CityState } from '../sources/catalog.ts';
+import { ComingCard, useReports } from './Coming.tsx';
 import { GuidePanel } from './Guide.tsx';
 import { useNow } from './hooks.ts';
 import type { Copy } from './i18n.ts';
@@ -30,7 +34,11 @@ interface Props {
   view: TripView;
   tools: PlaceTools;
   onView: (view: TripView) => void;
-  onDraw: (route: Route | null, expected: []) => void;
+  onDraw: (route: Route | null, expected: readonly Vehicle[]) => void;
+  /** The vehicle that the camera goes with. */
+  followed: string | null;
+  onFollow: (id: string | null) => void;
+  onStop: (stop: { x: number; z: number }) => void;
   onFrame: (points: readonly number[]) => void;
   onLine: (view: LineView) => void;
   onSee: (point: Point) => void;
@@ -52,6 +60,8 @@ const STREETS_PATIENCE_MS = 6_000;
 /** Too early to set out. */
 const SOON_MS = 3 * 3_600_000;
 const LATER_SHOWN = 3;
+/** Nobody knows where the bus of later than this is. */
+const WATCH_MS = 75 * 60_000;
 
 const keyOf = ({ legs }: Journey) => legs.map((leg) => (leg.kind === 'ride' ? `${leg.lineId}${leg.start}` : leg.kind)).join();
 
@@ -118,7 +128,7 @@ export function TripPanel(props: Props) {
   }, [byTransit, byBike, when]);
   const merits = useMemo(() => meritsOf(found, when === 'arrive' ? 'late' : 'soon'), [found, when]);
 
-  const end = () => (setGoing(false), onGuide(false));
+  const end = () => (setGoing(false), setProgress({ leg: 0, aboard: false }), onGuide(false));
   useEffect(() => {
     setPicked(null);
     end();
@@ -127,8 +137,33 @@ export function TripPanel(props: Props) {
 
   const shown = picked ?? found[0];
   const onWay = useMemo(() => (shown && ways ? onStreets(shown, ways.streets) : shown), [shown, ways]);
-  const route = useMemo(() => (onWay && data && data !== 'failed' ? drawn(onWay, data.network) : null), [onWay, data]);
-  useEffect(() => onDraw(route, []), [onDraw, route]);
+  // The ride that comes next: the first one, and once on board the one after it.
+  const [progress, setProgress] = useState({ leg: 0, aboard: false });
+  const awaited = picked && onWay ? onWay.legs.find((leg, i): leg is Ride => leg.kind === 'ride' && i >= progress.leg && !(progress.aboard && i === progress.leg)) : undefined;
+  const ride = awaited && awaited.start - now < WATCH_MS ? awaited : undefined;
+  const network = data && data !== 'failed' ? data.network : null;
+  const board = ride && network ? network.tracks[ride.track]!.stops[ride.board]![0] : null;
+  const reports = useReports(board, network);
+  const beat = Math.floor(now / 10_000);
+  const coming = useMemo((): OnItsWay | null => {
+    const line = ride && data && data !== 'failed' && data.lines.find(({ id }) => id === ride.lineId);
+    if (!line || !network || !onWay) return null;
+    const at = Date.now();
+    const place = onWay.legs.indexOf(ride);
+    const before = onWay.legs[place - 1];
+    // Under way, the walk has begun. After another ride one gets there when that one ends, and not before.
+    const walk = !going && before ? before.end - before.start : 0;
+    const reachable = place - progress.leg > 1 && onWay.legs.slice(0, place).some(({ kind }) => kind === 'ride') ? before!.end : at + walk;
+    return onItsWay(ride, line, network, onTheLine(line, network, vehiclesOf(state), at), reports, at, reachable);
+  }, [ride, data, network, onWay, going, progress, reports, state.buses.reading, state.trains.reading, state.metro.reading, beat]);
+  const { followed, onFollow } = props;
+  // Whoever has got on, or looks at something else, has no more use for it.
+  useEffect(() => () => onFollow(null), [board]);
+
+  const plain = useMemo(() => (onWay && data && data !== 'failed' ? drawn(onWay, data.network) : null), [onWay, data]);
+  const route = useMemo(() => (plain && coming?.approach && ride && network ? withApproach(plain, coming.approach, network.lines[ride.lineId]!.color) : plain), [plain, coming, ride, network]);
+  const reported = useMemo(() => new Set(vehiclesOf(state).map(({ id }) => id)), [state]);
+  useEffect(() => onDraw(route, coming?.vehicle && !reported.has(coming.vehicle.id) ? [coming.vehicle] : []), [onDraw, route, coming, reported]);
   const frame = useRef(onFrame);
   frame.current = onFrame;
   const lastFrame = useRef('');
@@ -138,17 +173,45 @@ export function TripPanel(props: Props) {
     const key = `${from.x} ${from.z} ${to.x} ${to.z} ${picked ? keyOf(picked) : ''}`;
     if (key === lastFrame.current) return;
     lastFrame.current = key;
-    frame.current(route.stretches.flatMap(({ points }) => points));
+    frame.current(plain!.stretches.flatMap(({ points }) => points));
   }, [route, from, to, picked]);
 
   const lineOf = (ride: Ride) => ready?.lines.find(({ id }) => id === ride.lineId);
-  const seen = (ride: Ride): number | null => {
-    const line = lineOf(ride);
+  const seen = (one: Ride): number | null => {
+    if (one === ride && coming) return coming.live ? coming.at : null;
+    const line = lineOf(one);
     if (!line || !ready || line.mode !== 'bus') return null;
-    const { stops } = ready.network.tracks[ride.track]!;
-    const coming = seenComing(line, ready.network, stops[ride.board]![0], stops[ride.leave]![0], vehiclesOf(state), Date.now());
+    const { stops } = ready.network.tracks[one.track]!;
     // The one of this trip, not the one before it.
-    return coming.map((one) => one.at).filter((one) => Math.abs(one - ride.start) < 6 * 60_000).sort((a, b) => Math.abs(a - ride.start) - Math.abs(b - ride.start))[0] ?? null;
+    return seenComing(line, ready.network, stops[one.board]![0], stops[one.leave]![0], vehiclesOf(state), Date.now()).map(({ at: when }) => when).filter((when) => Math.abs(when - one.start) < 6 * 60_000).sort((a, b) => Math.abs(a - one.start) - Math.abs(b - one.start))[0] ?? null;
+  };
+  const stopsOf = (one: Ride): Call[] => {
+    const line = lineOf(one);
+    return line && ready ? callsOf(one, line, ready.network) : [];
+  };
+  const card = (one: Ride) => {
+    if (one !== ride || !coming || !ready) return one === ride && isMetrobus(one.lineId) && metrobusStop(board!) ? <small className="coming-none">{copy.coming.none}</small> : null;
+    const { vehicle } = coming;
+    return (
+      <ComingCard
+        copy={copy}
+        coming={coming}
+        planned={one.start}
+        mode={ready.network.lines[one.lineId]!.mode}
+        now={now}
+        following={vehicle !== null && followed === vehicle.id}
+        onShow={() => {
+          onFollow(null);
+          const here = vehicle && approachOf(vehicle, board!, ready.network, Date.now());
+          if (here) onFrame(here.points);
+          else if (vehicle?.motion.kind === 'fix') {
+            const [x, z] = project(vehicle.motion.lon, vehicle.motion.lat);
+            props.onStop({ x, z });
+          }
+        }}
+        onFollow={(on) => onFollow(on && vehicle ? vehicle.id : null)}
+      />
+    );
   };
 
   if (going && onWay && ready && to) {
@@ -163,11 +226,16 @@ export function TripPanel(props: Props) {
         onCentre={props.onCentre}
         onAgain={(me) => (end(), setPicked(null), setWhen('now'), onView({ from: me ? { name: copy.near.you, ...me, me: true } : null, to }))}
         onEnd={() => (end(), setPicked(null))}
+        following={followed !== null}
+        coming={card}
+        calls={stopsOf}
+        onStop={props.onStop}
+        onLeg={(leg, aboard) => setProgress((was) => (was.leg === leg && was.aboard === aboard ? was : { leg, aboard }))}
       />
     );
   }
   if (picked && onWay && ready && to && from) {
-    return <Detail {...props} journey={onWay} from={from} to={to} data={ready} now={now} seen={seen} onBack={() => setPicked(null)} onStart={() => (setGoing(true), onGuide(true))} />;
+    return <Detail {...props} journey={onWay} from={from} to={to} data={ready} now={now} seen={seen} following={followed !== null} card={card} calls={stopsOf} onBack={() => setPicked(null)} onStart={() => (setGoing(true), onGuide(true))} />;
   }
   const known = knownPlaces(copy, tools.kept).filter(({ point }) => !to || Math.hypot(point.x - to.x, point.z - to.z) > 30);
   return (
@@ -257,12 +325,15 @@ interface DetailProps extends Props {
   data: TransitData;
   now: number;
   seen: (ride: Ride) => number | null;
+  following: boolean;
+  card: (ride: Ride) => ReactNode;
+  calls: (ride: Ride) => Call[];
   onBack: () => void;
   onStart: () => void;
 }
 
 /** One of the options, whole: what to do, what if it is missed, and what the railway says about it. */
-function Detail({ copy, state, tools, journey, from, to, data, now, seen, onLine, onKeep, onSee, onShare, onBack, onStart, onClose }: DetailProps) {
+function Detail({ copy, state, tools, journey, from, to, data, now, seen, following, card, calls, onStop, onLine, onKeep, onSee, onShare, onBack, onStart, onClose }: DetailProps) {
   const { network } = data;
   const first = journey.legs.find((leg) => leg.kind === 'ride');
   const later = useMemo(() => {
@@ -286,7 +357,7 @@ function Detail({ copy, state, tools, journey, from, to, data, now, seen, onLine
   const known = knownPlaces(copy, tools.kept).some(({ icon, point }) => icon !== 'recent' && Math.hypot(point.x - to.x, point.z - to.z) < 30);
   const valencian = document.documentElement.lang.startsWith('ca');
   return (
-    <section className="tile card lines trip" aria-label={to.name}>
+    <section className="tile card lines trip" aria-label={to.name} data-following={following}>
       <button type="button" className="link back" onClick={onBack}>
         <Icon name="back" /> {copy.trip.back}
       </button>
@@ -303,7 +374,7 @@ function Detail({ copy, state, tools, journey, from, to, data, now, seen, onLine
           <Icon name="play" /> {copy.trip.start}
         </button>
       )}
-      <Steps copy={copy} journey={journey} network={network} to={to.name} now={now} seen={seen} onLine={onLine} />
+      <Steps copy={copy} journey={journey} network={network} to={to.name} now={now} seen={seen} coming={card} calls={calls} onStop={onStop} onLine={onLine} />
       {later.length > 0 && (
         <p className="missed">
           {copy.trip.missed}: <Plate {...network.lines[first!.lineId]!} /> {later.map(({ at }) => clock(at, false)).join(', ')}
@@ -324,6 +395,19 @@ function Detail({ copy, state, tools, journey, from, to, data, now, seen, onLine
   );
 }
 
+const spotOn = (track: Track, at: number) => {
+  const { x, z } = pointOn(track, at);
+  return { x, z };
+};
+
+/** The way of the bus to where one waits, dashed: it is still to be driven. */
+const withApproach = (route: Route, { points, stops, metres }: Approach, color: string): Route => ({
+  ...route,
+  id: `${route.id}|${Math.round(metres / 60)}`,
+  stretches: [{ points, color, walk: true }, ...route.stretches],
+  stops: [...stops.map(({ x, z }) => ({ x, z, color })), ...route.stops],
+});
+
 function drawn(journey: Journey, network: Network): Route {
   const stops: Route['stops'] = [];
   const stretches = journey.legs.map((leg): Route['stretches'][number] => {
@@ -334,7 +418,8 @@ function drawn(journey: Journey, network: Network): Route {
     const track = network.tracks[leg.track]!;
     const { color } = network.lines[leg.lineId]!;
     const points = stretch(track, track.stops[leg.board]![2], track.stops[leg.leave]![2]);
-    stops.push({ x: points[0]!, z: points[1]!, color }, { x: points.at(-2)!, z: points.at(-1)!, color });
+    const [first, last] = [track.stops[leg.board]![2], track.stops[leg.leave]![2]];
+    for (const [, , at] of track.stops) if (at >= first && at <= last) stops.push({ ...spotOn(track, at), color });
     return { points, color };
   });
   const id = journey.legs.map((leg) => (leg.kind === 'ride' ? `${leg.track}:${leg.board}-${leg.leave}` : `${leg.path ? 's' : ''}${Math.round(leg.from.x)},${Math.round(leg.to.z)}`)).join('|');

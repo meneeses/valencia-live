@@ -307,10 +307,24 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
 .steps li[data-when='done'] { color: var(--ink-soft); }
 .steps li[data-when='now'] .icon { color: var(--orange); }
 .steps li[data-when='now'] { font-weight: 700; }
-.steps li[data-when='now'] > div > :is(br ~ *, .link) { font-weight: 400; }
+.steps li[data-when='now'] > div :is(br ~ *, .link) { font-weight: 400; }
 .steps summary, .official summary { cursor: pointer; color: var(--cobalt); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; width: fit-content; }
 .official p { margin-top: 5px; white-space: pre-line; }
 .seen { display: block; color: var(--sea); font-weight: 700; }
+/* The bus that one waits for. */
+.coming { margin: 8px 0 6px; padding: 9px 11px 10px; background: var(--glaze-dim); border-radius: 3px; font-weight: 400; }
+.coming-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.coming-when b { flex: 1; min-width: 120px; font-size: 17px; line-height: 1.15; }
+.coming small, .coming-none { display: block; margin-top: 6px; color: var(--ink-soft); font-weight: 400; }
+.coming details { margin-top: 4px; }
+.calls { list-style: none; margin: 5px 0 3px; padding: 0; font-weight: 400; }
+.calls li { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; padding-left: 20px; }
+.calls li::before { content: ''; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.calls li::after { content: ''; position: absolute; left: 1px; top: calc(50% - 5px); width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: var(--glaze); border: 2px solid var(--cobalt); }
+.calls li[data-mine='true'] { font-weight: 700; }
+.calls li[data-mine='true']::after { background: var(--saffron); }
+.calls button { flex: 1; min-height: 32px; padding: 2px 0; background: none; border: 0; text-align: left; font-weight: inherit; line-height: 1.15; }
+.calls time { flex: none; color: var(--ink-soft); font-weight: 400; }
 .along { list-style: none; padding: 4px 0 0; }
 .along li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; line-height: 1.2; }
 .along small { flex: none; color: var(--ink-soft); }
@@ -486,7 +500,11 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
   .overlay:is([data-card='true'], [data-side]) :is(.ways-in, .status) { display: none; }
   .overlay:is([data-kind='trip'], [data-aiming='true']) .headline, .overlay[data-aiming='true'] .card { display: none; }
   /* On the way with a bus the map comes first. */
-  .lines[data-following='true'] > :not(header, .fleet), .lines[data-following='true'] .fleet li:not([data-chosen='true']) { display: none; }
+  .lines:not(.trip)[data-following='true'] > :not(header, .fleet), .lines[data-following='true'] .fleet li:not([data-chosen='true']) { display: none; }
+  :is(.trip, .guide)[data-following='true'] > :not(.steps), [data-following='true'] .steps > li:not(:has(.coming)), [data-following='true'] .steps li > :not(:has(.coming)), [data-following='true'] .steps li > div > :not(.coming), [data-following='true'] .coming details { display: none; }
+  [data-following='true'] .steps { margin: 0; }
+  [data-following='true'] .steps li { display: block; padding: 0; border: 0; }
+  [data-following='true'] .coming { margin: 0; padding: 0; background: none; }
   .overlay .map-tools { bottom: 44px; right: 12px; }
   .overlay:is([data-card='true'], [data-side]) .map-tools { display: none; }
   .map-tools .optional { display: none; }

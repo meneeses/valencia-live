@@ -43,7 +43,7 @@ npm run build        # static files in dist/, plus the function in api/
 | --- | --- | --- |
 | City buses | EMT, every bus that reports its position | Live. Usually some 25 buses, a small part of the fleet: the page says how many report |
 | City buses that do not report | EMT's official timetable | Only on the line that is open, labelled as timetable |
-| Metrobús, to the towns around the city | The transport authority's official timetable. Nobody publishes where these buses are | Only on the line that is open, labelled as timetable |
+| Metrobús, to the towns around the city | What its own web app says at a stop: minutes, position and how full it is | Live, for the bus of a trip and at the stop that is open. Everywhere else the official timetable, labelled as such |
 | Cercanías | Renfe's live map, else its open GTFS-Realtime feed, else the timetable | Live with delay, live without delay, or timetable |
 | Long distance | Renfe's live map | Live |
 | Metro and tram | Metrovalencia's official timetable | Timetable, always: plain in the colour of the line, never called live |
@@ -63,6 +63,7 @@ The first screen asks one question, *where to?*, and has five shortcuts: home, w
 - **A place** shows the next departures if it is a station, and what is around it: bikes, parking, air, traffic, stops, with the distance.
 - **Lines** lists every bus of the city and of the towns around it, metro, tram and commuter line. Filter it by number, or by a stop or street to see which lines go there. A line shows its route on the map, each stop with its next times and the whole day, and the vehicles on it now, each with a button to follow it. Star the ones you use.
 - **Tap** any spot on the map to see what is around it, or point at your door when you plan a trip.
+- **Your bus.** An option of a trip shows the vehicle that you wait for: in how many minutes it is at your stop, how many stops it has left, how full it is, and its way to you on the map. Every stop of the ride is listed with its time.
 - **Follow** a bus or a train from above, or ride along just behind it.
 - **Share** copies a link that opens on the same view and the same place, line or trip.
 - **Install** it from the browser's menu. It then opens without a connection too, with the last timetables it has seen; live data needs a connection.
@@ -177,6 +178,7 @@ npm run transit:check      # against the last commit
 - Bikes, traffic and parking are city services and end at its limits. The page says so outside.
 - I found no reuse terms for three sources. The Metrobús file is public and listed as official in the [Mobility Database](https://mobilitydatabase.org), but carries no licence. The [EMT layer](https://geoportal.valencia.es/server/rest/services/EMT/Seguimiento_EMT/MapServer) has an empty copyright field; the city's [open data policy](https://www.valencia.es/web/gobierno-abierto/cas/datos-abiertos/reutilizacion/politica-de-uso-datos-abiertos/politica-de-uso) is CC BY 4.0 but covers what its catalogue lists, and I did not find the layer there. Metrovalencia's [legal notice](https://www.metrovalencia.es/es/aviso-legal/) does not mention its data, and the GTFS file carries no licence. The [national access point](https://nap.transportes.gob.es/licencia-datos) has a licence for the data taken from there, which ours is not. Ask all three before any commercial use.
 - Buses that only serve one town and the long lines of the Generalitat beyond the metropolitan area are not here yet.
+- The live buses of Metrobús come from the service behind its [web app](https://metrobus.softoursistemas.com). It is open but not documented and has no published terms, so it may change or go away; then the timetable speaks. It answers per stop, so there is no map of all its buses. The page asks for one stop at a time, every 15 seconds, and visitors share the answers.
 - Renfe's live map has no published terms for reuse; the open GTFS-Realtime feed stands behind it. Either could go away.
 - Metrovalencia publishes straight lines between stations, so its trains, like Renfe's, are routed over the rails in OpenStreetMap. A few stretches at the edge of the map are still straight.
 - River and rain gauges (SAIH Júcar) are left out because the service rejects automated requests. Noise is left out: I found no live public feed.

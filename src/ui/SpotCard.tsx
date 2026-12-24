@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadNetwork, loadTimetables } from '../app.ts';
+import { withReports } from '../domain/coming.ts';
+import { useReports } from './Coming.tsx';
 import { around } from '../domain/around.ts';
 import { nearest, type Entry } from '../domain/search.ts';
 import { departuresFrom, type Departure, type Network, type Timetable } from '../domain/timetable.ts';
@@ -119,7 +121,8 @@ function StopBoard({ copy, state, stop, onLine }: { copy: Copy; state: CityState
   const now = useNow(10_000);
   const data = useTransit();
   const beat = Math.floor(now / 15_000);
-  const coming = useMemo(() => (data && data !== 'failed' ? board(data.lines, data.network, stop, vehiclesOf(state), beat * 15_000, 90 * 60_000).slice(0, ON_THE_BOARD) : null), [data, stop, state.buses.reading, beat]);
+  const reports = useReports(stop, data && data !== 'failed' ? data.network : null);
+  const coming = useMemo(() => (data && data !== 'failed' ? withReports(board(data.lines, data.network, stop, vehiclesOf(state), beat * 15_000, 90 * 60_000), reports, data.lines, data.network).slice(0, ON_THE_BOARD) : null), [data, stop, state.buses.reading, reports, beat]);
   return (
     <>
       <h3>{copy.spot.departures}</h3>

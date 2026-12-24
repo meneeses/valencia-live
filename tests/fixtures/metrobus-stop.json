@@ -1,0 +1,77 @@
+{
+ "capturedAt": "2026-12-24T12:01:00Z",
+ "stop": "3027",
+ "answers": [
+  {
+   "line": "180",
+   "route": "Albal",
+   "estimations": [
+    {
+     "vehicleId": 8308,
+     "minutesToArrival": 1,
+     "ocupacion": "BAJA",
+     "almex": {
+      "bus": "8308",
+      "DestgtfsStopCode": "3024",
+      "DestStopName": "Hernández Lázaro frente 172",
+      "exp-in": 66,
+      "exp-out": 66,
+      "passengers": 0,
+      "latitude": "39.398146",
+      "longitude": "-0.406535",
+      "trip-id": "6-180_1_338_A Lunes a Viernes No Lectivos1212_1_Inv No Lec L-J",
+      "position": 24,
+      "seats": 81
+     }
+    },
+    {
+     "vehicleId": 8300,
+     "minutesToArrival": 10,
+     "ocupacion": "SIN DATOS"
+    }
+   ]
+  },
+  {
+   "line": "186A",
+   "route": "Paiporta - Albal - Torrent (Sentit Horari)",
+   "estimations": [
+    {
+     "vehicleId": 8320,
+     "minutesToArrival": 4,
+     "ocupacion": "SIN DATOS",
+     "almex": {
+      "bus": "8320",
+      "DestgtfsStopCode": "3030",
+      "DestStopName": "Hernández Lázaro 3",
+      "exp-in": 1,
+      "exp-out": 2,
+      "passengers": -1,
+      "latitude": "39.397644",
+      "longitude": "-0.40566",
+      "trip-id": "6-186A_0_263_A Lunes a Viernes Todo el Ano0955_1_Inv No Lec L-J",
+      "position": 16,
+      "seats": 81
+     }
+    },
+    {
+     "vehicleId": 8318,
+     "minutesToArrival": 21,
+     "ocupacion": "BAJA",
+     "almex": {
+      "bus": "8318",
+      "DestgtfsStopCode": "3115",
+      "DestStopName": "Torrent 20",
+      "exp-in": 11,
+      "exp-out": 9,
+      "passengers": 2,
+      "latitude": "39.418559",
+      "longitude": "-0.397465",
+      "trip-id": "6-186A_0_263_A Lunes a Viernes Todo el Ano1245_1_Inv No Lec L-J",
+      "position": 6,
+      "seats": 81
+     }
+    }
+   ]
+  }
+ ]
+}

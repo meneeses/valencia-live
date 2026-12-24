@@ -138,7 +138,8 @@ export function vehicleMaterial(mode: TransitMode): MeshLambertMaterial {
         float pillar = step(0.88, fract(vAt.z / ${mode === 'longDistance' ? '2.4' : '1.7'}));
         bool front = vAt.z > ${glsl(max.z * 0.86)};
         float window = glazing * (front ? 1.0 : 1.0 - pillar);
-        vec3 paint = mix(body, line, ${mode === 'bus' ? '0.0' : mode === 'longDistance' ? 'step(0.20, up) * step(up, 0.34)' : 'step(0.10, up) * step(up, 0.38)'});
+        // Buses are red in the city, and as yellow as their signs outside it.
+        vec3 paint = mix(body, line, ${mode === 'bus' ? 'step(0.2, line.g)' : mode === 'longDistance' ? 'step(0.20, up) * step(up, 0.34)' : 'step(0.10, up) * step(up, 0.38)'});
         ${mode === 'bus' ? 'paint = mix(paint, vec3(0.94, 0.92, 0.88), step(up, 0.10) + step(0.86, up));' : ''}
         paint = mix(paint, vec3(0.16, 0.21, 0.28), window);
         // Doors, a shade lighter than the side they are in.

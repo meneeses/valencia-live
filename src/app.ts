@@ -4,6 +4,7 @@ import busUrl from './data/transit/bus.json?url';
 import metrobusUrl from './data/transit/metrobus.json?url';
 import metroUrl from './data/transit/metro.json?url';
 import trainsUrl from './data/transit/trains.json?url';
+import type { StopReports } from './domain/coming.ts';
 import type { TerretaFile } from './domain/terreta.ts';
 import { createLocalStore } from './resilience/store.ts';
 import { Journal } from './resilience/journal.ts';
@@ -48,6 +49,11 @@ export const loadTimetables = once(() => Promise.all([jsonAt<Timetable>(trainsUr
 
 /** The buses too. Four times the size of the others, so only for those who look at lines. */
 export const loadAllTimetables = once(async () => [...(await loadTimetables()), ...(await Promise.all([jsonAt<Timetable>(busUrl), jsonAt<Timetable>(metrobusUrl)]))]);
+
+const LIVE_API: string | null = import.meta.env.VITE_LIVE_API === 'none' ? null : (import.meta.env.VITE_LIVE_API ?? '/api/live');
+
+/** The buses that a stop of Metrobús expects, or null where the page has no server. */
+export const loadStopReports = async (stop: string): Promise<StopReports | null> => (LIVE_API ? jsonAt<StopReports>(`${LIVE_API}?feed=metrobus&stop=${stop}`) : null);
 
 const loadStreetIndex = once(() => ownFile<StreetIndex>('streets/index.json'));
 const squares = new Map<string, () => Promise<StreetSquare>>();
@@ -107,7 +113,7 @@ export const city = createCity({
   fetch: (url, init) => fetch(url, { ...init, credentials: 'omit', referrerPolicy: 'no-referrer' }),
   store: createLocalStore(storage),
   specs: {
-    api: import.meta.env.VITE_LIVE_API === 'none' ? null : (import.meta.env.VITE_LIVE_API ?? '/api/live'),
+    api: LIVE_API,
     timetables: { trains: trainsUrl, metro: metroUrl },
     loadNetwork,
   },

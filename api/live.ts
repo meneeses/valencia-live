@@ -7,8 +7,9 @@
  *   GET /api/live?feed=long-distance    positions and delays of long-distance trains
  *   GET /api/live?feed=warnings         official weather warnings
  *   GET /api/live?feed=notices          what Renfe says about its lines and stations here
+ *   GET /api/live?feed=metrobus&stop=3258   the buses that a stop of Metrobús expects
  *
- * It fetches a fixed list of addresses and never one that the caller supplies. The answers are
+ * It fetches a fixed list of addresses and never one that the caller supplies: a stop is a number and nothing else. The answers are
  * cut down to the area of the model, so a browser downloads two kilobytes instead of 120.
  * It has no imports on purpose: the hosting compiles this one file.
  */
@@ -19,7 +20,9 @@ interface Upstream {
   /** Seconds during which every visitor shares one answer. */
   freshFor: number;
   /** Keeps what the app uses and throws on anything that does not look like the service. */
-  trim: (body: string) => unknown;
+  trim: (body: string, now: number) => unknown;
+  /** One answer for each stop, whose number goes at the end of the address. */
+  byStop?: true;
 }
 
 const TIMEOUT_MS = 5_000;
@@ -48,7 +51,34 @@ function rows(body: string, key: string): { all: Record<string, unknown>; list: 
 const TRAIN = ['codTren', 'codLinea', 'retrasoMin', 'codEstAct', 'codEstSig', 'horaLlegadaSigEst', 'codEstDest', 'latitud', 'longitud'] as const;
 const LONG_DISTANCE = ['codComercial', 'codProduct', 'codEstSig', 'horaLlegadaSigEst', 'codDestino', 'ultRetraso', 'latitud', 'longitud', 'time'] as const;
 
+const LOADS: Record<string, string> = { BAJA: 'low', MEDIA: 'medium', ALTA: 'high' };
+const STOP = /^\d{1,6}$/;
+/** Stops whose answers are kept at the same time. */
+const KEPT_STOPS = 200;
+
 export const UPSTREAMS: Record<string, Upstream> = {
+  metrobus: {
+    url: 'https://api.softoursistemas.com/metrobus/estimacion/ocupacion/',
+    freshFor: 15,
+    byStop: true,
+    trim(body, now) {
+      const list = JSON.parse(body) as Record<string, any>[];
+      if (!Array.isArray(list)) throw new Error('The answer is not a list');
+      const lines = list.map(({ line, route, estimations }) => ({
+        line: String(line),
+        towards: String(route ?? ''),
+        buses: (estimations as Record<string, any>[]).flatMap(({ vehicleId, minutesToArrival: minutes, ocupacion, almex }) => {
+          if (typeof minutes !== 'number' || !(minutes >= 0)) return [];
+          const [lat, lon] = [Number(almex?.latitude), Number(almex?.longitude)];
+          const known = inArea(lat, lon);
+          // The name of a run ends in the time at which it left: "…Lectivos1300_1_Inv…".
+          const left = /([0-2]\d)([0-5]\d)_\d+_Inv/.exec(almex?.['trip-id'] ?? '');
+          return [{ id: String(vehicleId), minutes, load: LOADS[ocupacion] ?? null, lat: known ? lat : null, lon: known ? lon : null, next: STOP.test(almex?.DestgtfsStopCode ?? '') ? almex.DestgtfsStopCode : null, left: left && `${left[1]}:${left[2]}` }];
+        }),
+      }));
+      return { at: now, lines };
+    },
+  },
   cercanias: {
     url: 'https://tiempo-real.renfe.com/renfe-visor/flota.json',
     freshFor: 20,
@@ -120,26 +150,33 @@ export function createHandler(fetch: Fetch, now: () => number = Date.now): (requ
   // makes simultaneous visitors share a request.
   const kept = new Map<string, { at: number; answer: Promise<string> }>();
 
-  const load = async ({ url, trim }: Upstream): Promise<string> => {
+  const load = async (url: string, trim: Upstream['trim']): Promise<string> => {
     const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: 'application/json, application/xml', 'user-agent': 'valencia-live' } });
     if (!response.ok) throw new Error(`The service answered ${response.status}`);
     const body = await response.text();
     if (body.length > MAX_BYTES) throw new Error('The answer is too long');
-    return JSON.stringify(trim(body));
+    return JSON.stringify(trim(body, now()));
   };
 
   return async (request) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, { error: 'Only GET' }, { allow: 'GET, HEAD' });
-    const feed = new URL(request.url, 'http://localhost').searchParams.get('feed') ?? '';
+    const asked = new URL(request.url, 'http://localhost').searchParams;
+    const feed = asked.get('feed') ?? '';
     const upstream = Object.hasOwn(UPSTREAMS, feed) ? UPSTREAMS[feed]! : null;
     if (!upstream) return reply(400, { error: 'Unknown feed', feeds: Object.keys(UPSTREAMS) });
 
-    let entry = kept.get(feed);
+    const stop = upstream.byStop ? (asked.get('stop') ?? '') : '';
+    if (upstream.byStop && !STOP.test(stop)) return reply(400, { error: 'Which stop?' });
+
+    const key = feed + stop;
+    let entry = kept.get(key);
     if (!entry || now() - entry.at > upstream.freshFor * 1000) {
-      entry = { at: now(), answer: load(upstream) };
-      kept.set(feed, entry);
+      entry = { at: now(), answer: load(upstream.url + stop, upstream.trim) };
+      kept.delete(key);
+      kept.set(key, entry);
+      if (kept.size > KEPT_STOPS) kept.delete(kept.keys().next().value!);
       // A failure is reported to those who asked together, and never remembered.
-      entry.answer.catch(() => kept.delete(feed));
+      entry.answer.catch(() => kept.delete(key));
     }
     try {
       const body = await entry.answer;

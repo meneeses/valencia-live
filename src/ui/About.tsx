@@ -4,6 +4,7 @@ import type { Copy } from './i18n.ts';
 const SOURCES = [
   ['City buses, live', 'EMT València, through the city’s map server', 'https://geoportal.valencia.es'],
   ['Bus timetable and routes', 'EMT València, open data of the city (CC BY 4.0)', 'https://opendata.vlci.valencia.es'],
+  ['Metrobús buses, live', 'The web app of Metrobús', 'https://metrobus.softoursistemas.com'],
   ['Metrobús timetable and routes', 'Autoritat de Transport Metropolità de València', 'https://metgovalencia.com'],
   ['Trains, timetable and notices', 'Renfe Data (CC BY 4.0)', 'https://data.renfe.com'],
   ['Metro and tram timetable', 'Metrovalencia (FGV)', 'https://www.metrovalencia.es'],

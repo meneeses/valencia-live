@@ -51,6 +51,14 @@ describe('the proxy', () => {
     expect(upstream).toHaveBeenCalledTimes(2);
   });
 
+  it('asks for one stop, by its number and nothing else, and keeps stops apart', async () => {
+    const { handle, upstream } = setup(async () => Response.json([]));
+    for (const stop of ['', '3258/../x', '3258?x=1', 'abc', '12345678']) expect((await handle(ask(`?feed=metrobus&stop=${encodeURIComponent(stop)}`))).status, stop).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+    for (const stop of ['3258', '3255', '3258']) expect((await handle(ask(`?feed=metrobus&stop=${stop}`))).status).toBe(200);
+    expect(upstream.mock.calls.map(([url]) => url)).toEqual([`${UPSTREAMS.metrobus!.url}3258`, `${UPSTREAMS.metrobus!.url}3255`]);
+  });
+
   it('never fetches an address from the caller', async () => {
     const { handle, upstream } = setup();
     for (const query of ['?feed=https://evil.test/', '?url=https://evil.test/', '?feed=__proto__', '?feed=constructor', '']) {

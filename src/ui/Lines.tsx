@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { memory } from '../app.ts';
+import { withReports, type Reported } from '../domain/coming.ts';
+import { useReports } from './Coming.tsx';
 import { board, endsOf, everyMinutes, isMetrobus, nextAtStops, onTheLine, passingsAt, placeOn, stretch, townsOf, type Direction, type Line } from '../domain/lines.ts';
 import { pointOn } from '../domain/track.ts';
 import type { TransitMode, Vehicle } from '../domain/transit.ts';
@@ -174,7 +176,10 @@ function OneLine({ copy, state, view, chosen, following, onView, onVehicle, onDr
     [direction, track],
   );
 
-  const vehicles = useMemo(() => onTheLine(line, network, vehiclesOf(state), beat * 15_000), [line, network, state.buses.reading, state.trains.reading, state.longDistance.reading, state.metro.reading, beat]);
+  const reports = useReports(view.stop ?? null, network).filter(({ lineId }) => lineId === line.id);
+  const seen = reports.flatMap(({ vehicle }) => vehicle ?? []);
+  // Metrobús only tells what comes to one stop. While one is open, those are the buses worth drawing.
+  const vehicles = useMemo(() => (seen.length ? seen : onTheLine(line, network, vehiclesOf(state), beat * 15_000)), [seen.map(({ id, motion }) => `${id}${motion.kind === 'fix' ? motion.at : ''}`).join(), line, network, state.buses.reading, state.trains.reading, state.longDistance.reading, state.metro.reading, beat]);
   const path = useMemo(() => (line.unscheduled ? track.points : stretch(track, stops[0]!.at, stops.at(-1)!.at)), [line, track, stops]);
   const frame = useRef(onFrame);
   frame.current = onFrame;
@@ -294,7 +299,7 @@ function OneLine({ copy, state, view, chosen, following, onView, onVehicle, onDr
                 <span>{stop.name}</span>
                 {next[i] != null && <time>{clock(next[i]!, false)}</time>}
               </button>
-              {open && <StopTimes copy={copy} data={data} line={line} direction={direction} stopId={stop.id} vehicles={vehicles} now={now} onGetThere={() => onGetThere(stop)} />}
+              {open && <StopTimes copy={copy} data={data} line={line} direction={direction} stopId={stop.id} vehicles={vehicles} reports={reports} now={now} onGetThere={() => onGetThere(stop)} />}
             </li>
           );
         })}
@@ -306,15 +311,15 @@ function OneLine({ copy, state, view, chosen, following, onView, onVehicle, onDr
 
 const HOUR = 3_600_000;
 
-function StopTimes({ copy, data, line, direction, stopId, vehicles, now, onGetThere }: { copy: Copy; data: TransitData; line: Line; direction: Direction; stopId: string; vehicles: readonly Vehicle[]; now: number; onGetThere: () => void }) {
+function StopTimes({ copy, data, line, direction, stopId, vehicles, reports, now, onGetThere }: { copy: Copy; data: TransitData; line: Line; direction: Direction; stopId: string; vehicles: readonly Vehicle[]; reports: readonly Reported[]; now: number; onGetThere: () => void }) {
   const [wholeDay, setWholeDay] = useState(false);
   const { network } = data;
   const beat = Math.floor(now / 15_000);
   const coming = useMemo(() => {
     const at = beat * 15_000;
-    if (line.mode === 'bus') return board([line], network, stopId, vehicles, at, 6 * HOUR).filter((one) => one.direction === direction);
+    if (line.mode === 'bus') return withReports(board([line], network, stopId, vehicles, at, 6 * HOUR).filter((one) => one.direction === direction), reports, [line], network);
     return passingsAt(line, direction, network, stopId, at, at + 6 * HOUR).map((one) => ({ ...one, live: false, stopsAway: undefined }));
-  }, [line, direction, network, stopId, vehicles, beat]);
+  }, [line, direction, network, stopId, vehicles, reports, beat]);
   const hours = useMemo(() => {
     if (!wholeDay) return [];
     const byHour = new Map<string, string[]>();
@@ -333,7 +338,7 @@ function StopTimes({ copy, data, line, direction, stopId, vehicles, now, onGetTh
           return (
             <li key={`${at}${live}`} data-live={live}>
               <b>{minutes < 60 ? copy.spot.inMinutes(minutes) : clock(at, false)}</b>
-              <small>{live ? copy.lines.seenAway(stopsAway!) : minutes < 60 ? clock(at, false) : ''}</small>
+              <small>{live ? (stopsAway === undefined ? copy.panel.live : copy.lines.seenAway(stopsAway)) : minutes < 60 ? clock(at, false) : ''}</small>
             </li>
           );
         })}

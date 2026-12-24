@@ -89,6 +89,7 @@ export function App() {
   const [failed, setFailed] = useState(false);
   const [outside, setOutside] = useState(false);
   const [following, setFollowing] = useState<'above' | 'riding' | null>(null);
+  const [followed, setFollowed] = useState<string | null>(null);
   const [focusCard, setFocusCard] = useState(false);
   const [ready, setReady] = useState(false);
   const scene = useRef<CityScene | null>(null);
@@ -115,7 +116,7 @@ export function App() {
   }, [note]);
   // What is open covers a part of the picture, so its middle moves to where it can be seen.
   const cardOpen = selection !== null || spot !== null || open !== null;
-  useEffect(() => scene.current?.setInset((wide && side ? 340 : 0) - (wide && open ? 400 : 0), !roomy && cardOpen && !aiming ? innerHeight * (open && !following ? 0.5 : 0.3) : 0), [wide, roomy, side !== null, aiming !== null, cardOpen, open !== null, following !== null, ready]);
+  useEffect(() => scene.current?.setInset((wide && side ? 340 : 0) - (wide && open ? 400 : 0), !roomy && cardOpen && !aiming ? innerHeight * (!open || following ? 0.3 : open.kind === 'trip' && !guiding ? 0.66 : 0.5) : 0), [guiding, open?.kind, wide, roomy, side !== null, aiming !== null, cardOpen, open !== null, following !== null, ready]);
   useEffect(() => {
     document.documentElement.lang = LOCALES[lang];
     document.title = COPY[lang].title;
@@ -165,8 +166,13 @@ export function App() {
   }, []);
   const frame = useCallback((points: readonly number[]) => scene.current?.frame(points), []);
 
+  const tripOpen = useRef(false);
+  tripOpen.current = open?.kind === 'trip';
+  const followRef = useRef<(id: string | null) => void>(() => {});
   const pick = useCallback((next: Selection | null, byKeyboard = false) => {
     // A bus of the line that is open belongs to its panel. Anything else takes the panel's place.
+    // The bus that somebody waits for is a part of their trip.
+    if (tripOpen.current && next && expected.current.some(({ id }) => id === next.id)) return followRef.current(next.id);
     const line = next && [...vehicles.current, ...expected.current].find(({ id }) => id === next.id)?.lineId;
     setOpen((now) => (now?.kind === 'lines' && now.view.id && line === now.view.id ? now : null));
     setSelection(next);
@@ -178,9 +184,11 @@ export function App() {
 
   const follow = (id: string | null, ride = false) => {
     setFollowing(id === null ? null : ride ? 'riding' : 'above');
+    setFollowed(id);
     if (id === null) scene.current?.stopFollowing();
-    else scene.current?.follow(id, () => setFollowing(null), ride);
+    else scene.current?.follow(id, () => (setFollowing(null), setFollowed(null)), ride);
   };
+  followRef.current = follow;
 
   useEffect(() => {
     if (open === null) draw(null, []);
@@ -254,6 +262,8 @@ export function App() {
     const rig = scene.current?.rig;
     if (rig) void scene.current?.fly({ ...at, distance, from: rig.view.from, pitch: 42 }, 1.6);
   };
+
+  const showStop = ({ x, z }: { x: number; z: number }) => (follow(null), void scene.current?.fly({ x, z, distance: 420, from: scene.current.rig.view.from, pitch: 40 }, 1.6));
 
   const followFromLine = (vehicle: Vehicle | null, ride = false) => {
     if (!vehicle) return (follow(null), setSelection(null));
@@ -475,7 +485,7 @@ export function App() {
               onVehicle={followFromLine}
               onDraw={draw}
               onFrame={frame}
-              onStop={({ x, z }) => (follow(null), void scene.current?.fly({ x, z, distance: 420, from: scene.current.rig.view.from, pitch: 40 }, 1.6))}
+              onStop={showStop}
               onGetThere={({ name, x, z }) => showTrip({ name, x, z })}
               onClose={closeCard}
             />
@@ -498,6 +508,9 @@ export function App() {
               onKeep={savePlace}
               onShare={() => void share()}
               onGuide={onGuide}
+              followed={following ? followed : null}
+              onFollow={follow}
+              onStop={showStop}
               onPlace={onPlace}
               onCentre={() => {
                 goesAlong.current = true;
