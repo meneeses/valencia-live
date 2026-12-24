@@ -1,6 +1,6 @@
 // Turns timetables and routes into what the browser loads:
 //   src/data/tracks.json                  lines, where they run and where they stop, station names
-//   public/transit/{metro,trains,bus}.json    who leaves when, for every day the operator published
+//   src/data/transit/{metro,trains,bus}.json    who leaves when, for every day the operator published
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { REGION, project } from './region-config.mjs';
 import { openZip } from './lib/zip.mjs';
@@ -216,8 +216,8 @@ async function timetable(file, { mode, isOurs, trackOf, stationNames }) {
 function write(name, data, source) {
   const days = Object.keys(data.days);
   const text = JSON.stringify({ source, from: days[0], to: days.at(-1), ...data });
-  mkdirSync('public/transit', { recursive: true });
-  writeFileSync(`public/transit/${name}.json`, text);
+  mkdirSync('src/data/transit', { recursive: true });
+  writeFileSync(`src/data/transit/${name}.json`, text);
   console.log(name, `${Math.round(text.length / 1024)} KB`, days[0], days.at(-1), `${data.patterns.length} patterns, ${data.services.length} services`, data.services.map((s) => s.length).join(' '));
 }
 
@@ -426,7 +426,7 @@ for (const line of Object.values(lines)) {
   delete line.colors;
 }
 // Both ends of each line, so that it can be told from the others before anyone asks for its timetable.
-const tables = ['bus', 'metro', 'trains'].map((name) => JSON.parse(readFileSync(`public/transit/${name}.json`, 'utf8')));
+const tables = ['bus', 'metro', 'trains'].map((name) => JSON.parse(readFileSync(`src/data/transit/${name}.json`, 'utf8')));
 for (const line of linesOf(tables, { lines, tracks, stations })) lines[line.id].ends = endsOf(line);
 
 const text = JSON.stringify({ lines, tracks, stations });

@@ -139,7 +139,7 @@ Vitest, with fake timers and answers recorded from the real providers: breaker t
 
 ## Renewing the timetables
 
-`.github/workflows/renew-timetables.yml` runs every Monday, or by hand from the Actions tab. It downloads the timetables of EMT, Renfe and Metrovalencia, builds `public/transit/` and `src/data/tracks.json`, compares them with the current ones, and runs the tests, the typecheck and the build. If `public/transit/`, `src/data/tracks.json` or `src/data/network.json` changed, it opens a pull request on the branch `renew-timetables`, or updates the one still open. Nobody but you merges it, and merging publishes the site.
+`.github/workflows/renew-timetables.yml` runs every Monday, or by hand from the Actions tab. It downloads the timetables of EMT, Renfe and Metrovalencia, builds `src/data/transit/` and `src/data/tracks.json`, compares them with the current ones, and runs the tests, the typecheck and the build. If `src/data/transit/`, `src/data/tracks.json` or `src/data/network.json` changed, it opens a pull request on the branch `renew-timetables`, or updates the one still open. Nobody but you merges it, and merging publishes the site.
 
 The run fails, and proposes nothing, when
 
@@ -197,6 +197,6 @@ npm run transit:check      # against the last commit
 | Hills | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM, EU-DEM, IGN) | Open, with attribution |
 | Air and weather, stand-in | [Open-Meteo](https://open-meteo.com), CAMS | CC BY 4.0, free for non-commercial use |
 
-`public/region/`, `public/places.json`, `public/terreta.json`, `public/streets/`, `public/transit/`, `src/data/tracks.json`, `src/data/network.json` and `scripts/data/rails.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
+`public/region/`, `public/places.json`, `public/terreta.json`, `public/streets/`, `src/data/transit/`, `src/data/tracks.json`, `src/data/network.json` and `scripts/data/rails.json` are derived from this data and keep its licences. Fonts: Oldenburg and Alegreya Sans, SIL Open Font License.
 
 The code is MIT. Made by [João Meneses](https://devmeneses.com) ([GitHub](https://github.com/meneeses)).

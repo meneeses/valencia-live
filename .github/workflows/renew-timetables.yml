@@ -17,7 +17,7 @@ concurrency:
 
 env:
   BRANCH: renew-timetables
-  DATA: public/transit src/data/tracks.json src/data/network.json
+  DATA: src/data/transit src/data/tracks.json src/data/network.json
 
 jobs:
   renew:

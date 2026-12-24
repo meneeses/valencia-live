@@ -118,6 +118,7 @@ export function App() {
   useEffect(() => scene.current?.setInset((wide && side ? 340 : 0) - (wide && open ? 400 : 0), !roomy && cardOpen && !aiming ? innerHeight * (open && !following ? 0.5 : 0.3) : 0), [wide, roomy, side !== null, aiming !== null, cardOpen, open !== null, following !== null, ready]);
   useEffect(() => {
     document.documentElement.lang = LOCALES[lang];
+    document.title = COPY[lang].title;
     memory.set('lang', lang);
   }, [lang]);
 

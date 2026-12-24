@@ -1,3 +1,8 @@
+// A timetable names stops by their place in tracks.json, so the two must be of one age. As files with
+// a name of their own for each version they are, whatever a browser or a deploy still has lying around.
+import busUrl from './data/transit/bus.json?url';
+import metroUrl from './data/transit/metro.json?url';
+import trainsUrl from './data/transit/trains.json?url';
 import type { TerretaFile } from './domain/terreta.ts';
 import { createLocalStore } from './resilience/store.ts';
 import { Journal } from './resilience/journal.ts';
@@ -24,9 +29,11 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
   return () => (asked ??= load().catch((error: unknown) => ((asked = null), Promise.reject(error))));
 }
 
-async function ownFile<T>(path: string): Promise<T> {
-  const response = await fetch(`${import.meta.env.BASE_URL}${path}`);
-  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+const ownFile = <T>(path: string): Promise<T> => jsonAt<T>(`${import.meta.env.BASE_URL}${path}`);
+
+async function jsonAt<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return (await response.json()) as T;
 }
 
@@ -36,10 +43,10 @@ export const loadPlaces = once(() => ownFile<PlacesFile>('places.json'));
 /** Falles, fountains, toilets and shelters. */
 export const loadTerreta = once(() => ownFile<TerretaFile>('terreta.json'));
 
-export const loadTimetables = once(() => Promise.all([ownFile<Timetable>('transit/trains.json'), ownFile<Timetable>('transit/metro.json')]));
+export const loadTimetables = once(() => Promise.all([jsonAt<Timetable>(trainsUrl), jsonAt<Timetable>(metroUrl)]));
 
 /** The buses too. Four times the size of the others, so only for those who look at lines. */
-export const loadAllTimetables = once(async () => [...(await loadTimetables()), await ownFile<Timetable>('transit/bus.json')]);
+export const loadAllTimetables = once(async () => [...(await loadTimetables()), await jsonAt<Timetable>(busUrl)]);
 
 const loadStreetIndex = once(() => ownFile<StreetIndex>('streets/index.json'));
 const squares = new Map<string, () => Promise<StreetSquare>>();
@@ -100,7 +107,7 @@ export const city = createCity({
   store: createLocalStore(storage),
   specs: {
     api: import.meta.env.VITE_LIVE_API === 'none' ? null : (import.meta.env.VITE_LIVE_API ?? '/api/live'),
-    base: import.meta.env.BASE_URL,
+    timetables: { trains: trainsUrl, metro: metroUrl },
     loadNetwork,
   },
   loadSnapshot: async () => (await import('./data/snapshot.json')).default as unknown as Snapshot,

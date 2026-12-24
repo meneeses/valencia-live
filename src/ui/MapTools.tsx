@@ -34,7 +34,7 @@ export function MapTools({ copy, scene, city, onCity, onNearMe }: { copy: Copy; 
           <path d="M12 21.500 8 12h8z" fill="#b9c8e2" />
         </svg>
       </button>
-      <button type="button" className="dimension" onClick={() => scene.nudge({ pitch: flat ? TILTED : FLAT })} aria-label={flat ? copy.map.tilted : copy.map.flat} title={flat ? copy.map.tilted : copy.map.flat}>
+      <button type="button" className="dimension" onClick={() => scene.nudge({ pitch: flat ? TILTED : FLAT })} aria-label={flat ? `3D: ${copy.map.tilted}` : `2D: ${copy.map.flat}`} title={flat ? copy.map.tilted : copy.map.flat}>
         {flat ? '3D' : '2D'}
       </button>
       <button type="button" className="optional" onClick={() => scene.nudge({ closer: 0.6 })} aria-label={copy.map.closer} title={copy.map.closer}>

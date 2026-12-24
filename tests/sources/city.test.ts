@@ -22,7 +22,7 @@ function start(api: string | null = '/api/live') {
     requests.push(url);
     return Response.json(ANSWERS[url]);
   };
-  const city = createCity({ fetch, store: memoryStore(), loadSnapshot: async () => SNAPSHOT, specs: { api, base: '/', loadNetwork } });
+  const city = createCity({ fetch, store: memoryStore(), loadSnapshot: async () => SNAPSHOT, specs: { api, timetables: { trains: '/transit/trains.json', metro: '/transit/metro.json' }, loadNetwork } });
   city.start(page);
   return { city, requests };
 }

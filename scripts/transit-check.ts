@@ -13,7 +13,7 @@ const [network, networkBefore]: Network[] = [written(TRACKS), committed(TRACKS)]
 const today = serviceDay(Date.now(), 0).key;
 let failed = false;
 for (const name of ['bus', 'metro', 'trains']) {
-  const path = `public/transit/${name}.json`;
+  const path = `src/data/transit/${name}.json`;
   const [next, last]: Timetable[] = [written(path), committed(path)];
   const [size, before] = [sizeOf(next!, network!), sizeOf(last!, networkBefore!)];
   console.log(`${name}: ${next!.from} to ${next!.to} (was ${last!.from} to ${last!.to}), ${size.lines.length} lines (${before.lines.length}), ${size.trips} trips on the busiest day (${before.trips})`);

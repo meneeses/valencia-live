@@ -28,5 +28,5 @@ const fromTimetable = (id: string, url: string, loadNetwork: () => Promise<Netwo
   },
 });
 
-export const trainsFromTimetable = (base: string, loadNetwork: () => Promise<Network>) => fromTimetable('trains-timetable', `${base}transit/trains.json`, loadNetwork);
-export const metroFromTimetable = (base: string, loadNetwork: () => Promise<Network>) => fromTimetable('metro-timetable', `${base}transit/metro.json`, loadNetwork);
+export const trainsFromTimetable = (url: string, loadNetwork: () => Promise<Network>) => fromTimetable('trains-timetable', url, loadNetwork);
+export const metroFromTimetable = (url: string, loadNetwork: () => Promise<Network>) => fromTimetable('metro-timetable', url, loadNetwork);

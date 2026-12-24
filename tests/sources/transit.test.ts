@@ -96,16 +96,16 @@ describe('metro-timetable', () => {
 
   it('fills the lines on a working afternoon and empties them at night', async () => {
     vi.setSystemTime(onDay(workingDay(metro), '18:00'));
-    const { data } = await load(metroFromTimetable('/', loadNetwork), fixture);
+    const { data } = await load(metroFromTimetable('/transit/metro.json', loadNetwork), fixture);
     expect(data.length).toBeGreaterThan(35);
     expect(data.every((train) => train.basis === 'timetable')).toBe(true);
     vi.setSystemTime(onDay(workingDay(metro), '04:00'));
-    expect((await load(metroFromTimetable('/', loadNetwork), fixture)).data).toEqual([]);
+    expect((await load(metroFromTimetable('/transit/metro.json', loadNetwork), fixture)).data).toEqual([]);
   });
 
   it('fails with a reason once the published period is over', async () => {
     vi.setSystemTime(onDay(`${metro.to.slice(0, 4)}-${metro.to.slice(4, 6)}-${metro.to.slice(6)}`, '10:00') + 2 * 86_400_000);
-    await expect(load(metroFromTimetable('/', loadNetwork), fixture)).rejects.toMatchObject({ kind: 'expired' });
+    await expect(load(metroFromTimetable('/transit/metro.json', loadNetwork), fixture)).rejects.toMatchObject({ kind: 'expired' });
   });
 });
 

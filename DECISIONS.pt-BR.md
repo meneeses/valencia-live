@@ -119,3 +119,7 @@ Uma decisão de privacidade: os dados abertos das falles trazem o nome da faller
 - **Desempenho da cena:** um quadrado de 2 km é um único desenho, menos quadrados quando a câmera sobe, árvores e bicicletas com instancing, sombra recalculada só quando algo muda, resolução que se adapta à velocidade da máquina (`src/scene/city-scene.ts`).
 - **Posição do sol:** cálculo em `src/domain/sun.ts`, comparado com valores conhecidos em `tests/domain/sun.test.ts`.
 - **Dados que ficaram de fora:** a contagem de veículos por rua não mudou nenhuma vez em meia hora de medição, então uso os contadores individuais, que trazem horário (`src/sources/flow-city.ts`).
+
+## Horários com nome próprio
+
+O horário aponta para cada parada pela posição dela em `tracks.json`. Com a renovação semanal, um aparelho com metade antiga e metade nova mostraria paradas erradas sem dar erro. Por isso os horários saíram de `public/` e são publicados com um nome por versão: ou as duas partes combinam, ou o arquivo não existe e o app diz que falhou.

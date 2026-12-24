@@ -30,6 +30,9 @@ describe('search', () => {
     ['pucol', 'Puçol'],
     ['albufera', 'L’Albufera'],
     ['cabanyal', 'El Cabanyal'],
+    ['ruzafa', 'Russafa'],
+    ['el ensanche', 'L’Eixample'],
+    ['barrio del carmen', 'El Carme'],
     ['plaza de toros', 'Plaça de Bous'],
   ])('answers "%s" with %s', (text, name) => expect(first(text)).toBe(name));
 

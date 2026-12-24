@@ -20,6 +20,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The licence covers the code. The model in public/region/, public/transit/ and the
+The licence covers the code. The model in public/region/, src/data/transit/ and the
 snapshot in src/data are derived from open data with their own terms, listed
 in README.md.

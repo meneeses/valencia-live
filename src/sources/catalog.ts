@@ -41,8 +41,8 @@ interface FeedSpec<T> {
 export interface SpecOptions {
   /** Address of the proxy in api/live.ts, or null on a host that only serves files. */
   api: string | null;
-  /** Where the app's own files are. */
-  base: string;
+  /** Where the timetables that ship with the app are. */
+  timetables: { trains: string; metro: string };
   /** Lines and tracks: a large file that only the transit layers need. */
   loadNetwork: () => Promise<Network>;
 }
@@ -50,7 +50,7 @@ export interface SpecOptions {
 /** These say where something should be, not where it is. The interface never calls them live. */
 export const isTimetable = (sourceId: string): boolean => sourceId.endsWith('-timetable');
 
-export const createSpecs = ({ api, base, loadNetwork }: SpecOptions): { [Id in FeedId]: FeedSpec<CityData[Id]> } => ({
+export const createSpecs = ({ api, timetables, loadNetwork }: SpecOptions): { [Id in FeedId]: FeedSpec<CityData[Id]> } => ({
   bikes: { intervalMs: 60_000, adapters: [bikesFromJcdecaux(), bikesFromCitybikes()] },
   traffic: { intervalMs: 90_000, adapters: [trafficFromCity()] },
   flow: { intervalMs: 120_000, adapters: [flowFromCity()] },
@@ -60,10 +60,10 @@ export const createSpecs = ({ api, base, loadNetwork }: SpecOptions): { [Id in F
   buses: { intervalMs: 20_000, adapters: [busesFromEmt(loadNetwork)] },
   trains: {
     intervalMs: 30_000,
-    adapters: [...(api ? [trainsFromRenfe(api, loadNetwork), trainsFromGtfs(api, loadNetwork)] : []), trainsFromTimetable(base, loadNetwork)],
+    adapters: [...(api ? [trainsFromRenfe(api, loadNetwork), trainsFromGtfs(api, loadNetwork)] : []), trainsFromTimetable(timetables.trains, loadNetwork)],
   },
   longDistance: { intervalMs: 30_000, adapters: api ? [longDistanceFromRenfe(api, loadNetwork)] : [] },
-  metro: { intervalMs: 120_000, adapters: [metroFromTimetable(base, loadNetwork)] },
+  metro: { intervalMs: 120_000, adapters: [metroFromTimetable(timetables.metro, loadNetwork)] },
   warnings: { intervalMs: 900_000, adapters: api ? [warningsFromAemet(api)] : [] },
   notices: { intervalMs: 300_000, adapters: api ? [noticesFromRenfe(api, loadNetwork)] : [] },
 });

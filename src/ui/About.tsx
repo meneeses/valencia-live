@@ -39,6 +39,9 @@ export function About({ copy, onClose }: { copy: Copy; onClose: () => void }) {
           <p key={paragraph}>{paragraph}</p>
         ))}
         <p>{copy.about.privacy}</p>
+        <p>
+          {copy.about.wrong} <a href="https://github.com/meneeses/valencia-live/issues/new">{copy.about.tell}</a>.
+        </p>
         <p>{copy.about.warnings}</p>
         <p>{copy.about.keys}</p>
         <h3>{copy.about.data}</h3>
@@ -50,7 +53,7 @@ export function About({ copy, onClose }: { copy: Copy; onClose: () => void }) {
           ))}
         </ul>
         <p className="by">
-          {copy.about.by} <a href="https://devmeneses.com">João Meneses</a>. <a href="https://github.com/meneeses">{copy.about.code}</a>
+          {copy.about.by} <a href="https://devmeneses.com">João Meneses</a>. <a href="https://github.com/meneeses/valencia-live">{copy.about.code}</a>
         </p>
       </div>
     </dialog>

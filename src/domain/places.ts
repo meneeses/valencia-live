@@ -56,4 +56,4 @@ const SPANISH_TOWNS: Record<string, readonly string[]> = {
 
 export const TOWN_PLACES: readonly Destination[] = TOWNS.map(({ name, lon, lat, rank }) => ({ name, lon, lat, also: SPANISH_TOWNS[name] ?? [], distance: rank === 1 ? 2_400 : 1_700 }));
 
-export const ZONE_PLACES: readonly Destination[] = ZONES.map(({ name, lon, lat }) => ({ name, lon, lat, distance: 1_500 }));
+export const ZONE_PLACES: readonly Destination[] = ZONES.map(({ name, also = [], lon, lat }) => ({ name, also, lon, lat, distance: 1_500 }));

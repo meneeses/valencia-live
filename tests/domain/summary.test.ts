@@ -16,17 +16,17 @@ const air = (...levels: AirLevel[]): AirReading[] =>
 
 describe('summarise', () => {
   it('names the neighbourhood that is running out of bikes', () => {
-    const bikes = [...stations('Ruzafa', 5, 1, 19), ...stations('Benimaclet', 5, 10, 10)];
-    expect(summarise({ bikes }).bikes).toEqual({ kind: 'scarce', zone: 'Ruzafa', total: 55 });
+    const bikes = [...stations('Russafa', 5, 1, 19), ...stations('Benimaclet', 5, 10, 10)];
+    expect(summarise({ bikes }).bikes).toEqual({ kind: 'scarce', zone: 'Russafa', total: 55 });
   });
 
   it('distinguishes low from scarce, and says fine when nowhere is low', () => {
-    expect(summarise({ bikes: stations('Ruzafa', 5, 4, 16) }).bikes).toMatchObject({ kind: 'low', zone: 'Ruzafa' });
-    expect(summarise({ bikes: stations('Ruzafa', 5, 10, 10) }).bikes).toMatchObject({ kind: 'fine', zone: null });
+    expect(summarise({ bikes: stations('Russafa', 5, 4, 16) }).bikes).toMatchObject({ kind: 'low', zone: 'Russafa' });
+    expect(summarise({ bikes: stations('Russafa', 5, 10, 10) }).bikes).toMatchObject({ kind: 'fine', zone: null });
   });
 
   it('does not judge a neighbourhood by a couple of stations', () => {
-    const bikes = [...stations('Ruzafa', 2, 0, 20), ...stations('Benimaclet', 5, 10, 10)];
+    const bikes = [...stations('Russafa', 2, 0, 20), ...stations('Benimaclet', 5, 10, 10)];
     expect(summarise({ bikes }).bikes).toMatchObject({ kind: 'fine' });
   });
 
@@ -56,7 +56,7 @@ describe('summarise', () => {
 
 describe('zoneOf', () => {
   it('finds the nearest zone and gives up far away', () => {
-    expect(zoneOf({ lon: -0.3735, lat: 39.4622 })?.name).toBe('Ruzafa');
+    expect(zoneOf({ lon: -0.3735, lat: 39.4622 })?.name).toBe('Russafa');
     expect(zoneOf({ lon: -0.5, lat: 39.3 })).toBeNull();
   });
 });

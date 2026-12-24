@@ -330,7 +330,7 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
 .terreta header + div h3 { margin-top: 0; }
 .festa { margin-top: 10px; padding: 12px 14px; background: var(--cobalt); color: var(--glaze); border-radius: 3px; }
 .festa h3 { margin: 2px 0 3px; font-size: 21px; color: inherit; }
-.festa .count { font-weight: 700; color: var(--saffron); }
+.festa .count { font-weight: 700; color: #ffd166; }
 .festa .link { margin-top: 5px; color: inherit; text-align: left; min-height: 32px; }
 .chosen { margin-top: 8px; }
 .terreta .chips i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--glaze); background: #d2461e; box-shadow: 0 0 0 1px var(--line); }
@@ -476,6 +476,9 @@ h1, h2, h3 { font-family: var(--sign); font-weight: 400; color: var(--cobalt); l
   .rows button { min-height: 44px; }
   .lines.card, .near.card { max-height: 62dvh; }
   .guide.card { max-height: 46dvh; }
+  .card .link { min-height: 40px; }
+  .card a.link { display: inline-flex; align-items: center; }
+  .steps .link { min-height: 36px; }
   .quiet { width: 40px; height: 40px; margin: -8px -10px 0 0; }
   .strip > li > button { min-height: 42px; }
   .strip > li > button::before { top: 15px; }

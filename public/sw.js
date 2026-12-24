@@ -24,17 +24,28 @@ async function keep(request, response) {
   for (const old of kept.slice(0, Math.max(0, kept.length - MOST_FILES))) await cache.delete(old);
 }
 
-/** The newest there is, and the last one that arrived when there is no connection. */
+/** Underground a request can hang for a minute. After this long, what arrived last time will do. */
+const PATIENCE_MS = 4_000;
+/** Once that happened, nobody should wait as long again for the next file, for a while. */
+const LITTLE_PATIENCE_MS = 400;
+let slowUntil = 0;
+
+/** The newest there is, or the last one that arrived when there is no connection or hardly any. */
 async function fresh(event, request, key = request) {
-  try {
-    const response = await fetch(request);
-    event.waitUntil(keep(key, response.clone()));
+  const asked = Date.now();
+  const coming = fetch(request).then((response) => {
+    if (Date.now() - asked < PATIENCE_MS) slowUntil = 0;
+    const copy = response.clone();
+    event.waitUntil(keep(key, copy));
     return response;
-  } catch (error) {
-    const kept = await caches.match(key);
-    if (kept) return kept;
-    throw error;
-  }
+  });
+  // Goes on after the old one was shown, so that the next visit has the new one.
+  event.waitUntil(coming.catch(() => {}));
+  const late = new Promise((resolve) => setTimeout(resolve, asked < slowUntil ? LITTLE_PATIENCE_MS : PATIENCE_MS));
+  const first = await Promise.race([coming.catch(() => null), late]);
+  if (first) return first;
+  slowUntil = Date.now() + 30_000;
+  return (await caches.match(key)) ?? coming;
 }
 
 /** Files that never change under the same name. */
