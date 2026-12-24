@@ -156,7 +156,8 @@ export const landOnSlopes = (solid: boolean): Material =>
   solid ? landMaterial('hills', true, { flatShading: false, depthWrite: true }) : landMaterial('land-slopes', true, ON_SLOPES);
 
 const ROAD_COLOR = /* glsl */ `
-  float kind = vStrip.x;
+  // Some graphics cards blend even three equal numbers into 9.9999, which is no longer a railway.
+  float kind = floor(vStrip.x + 0.5);
   float across = abs(vStrip.y);
   float along = vStrip.z;
   float pixel = fwidth(along) + fwidth(vWorld.x) + fwidth(vWorld.z);
