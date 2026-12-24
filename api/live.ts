@@ -19,6 +19,8 @@ interface Upstream {
   url: string;
   /** Seconds during which every visitor shares one answer. */
   freshFor: number;
+  /** Positions: nobody is handed an older answer while a new one is being fetched. */
+  moving?: true;
   /** Keeps what the app uses and throws on anything that does not look like the service. */
   trim: (body: string, now: number) => unknown;
   /** One answer for each stop, whose number goes at the end of the address. */
@@ -59,7 +61,8 @@ const KEPT_STOPS = 200;
 export const UPSTREAMS: Record<string, Upstream> = {
   metrobus: {
     url: 'https://api.softoursistemas.com/metrobus/estimacion/ocupacion/',
-    freshFor: 15,
+    freshFor: 8,
+    moving: true,
     byStop: true,
     trim(body, now) {
       const list = JSON.parse(body) as Record<string, any>[];
@@ -81,7 +84,8 @@ export const UPSTREAMS: Record<string, Upstream> = {
   },
   cercanias: {
     url: 'https://tiempo-real.renfe.com/renfe-visor/flota.json',
-    freshFor: 20,
+    freshFor: 4,
+    moving: true,
     trim(body) {
       const { all, list } = rows(body, 'trenes');
       return { at: all.fechaActualizacion ?? null, trains: list.filter((t) => t.nucleo === '40' && inArea(t.latitud, t.longitud)).map((t) => pick(t, TRAIN)) };
@@ -89,7 +93,8 @@ export const UPSTREAMS: Record<string, Upstream> = {
   },
   'cercanias-gtfs': {
     url: 'https://gtfsrt.renfe.com/vehicle_positions.json',
-    freshFor: 20,
+    freshFor: 4,
+    moving: true,
     trim(body) {
       const { all, list } = rows(body, 'entity');
       const trains = list.flatMap(({ vehicle }) => {
@@ -102,7 +107,8 @@ export const UPSTREAMS: Record<string, Upstream> = {
   },
   'long-distance': {
     url: 'https://tiempo-real.renfe.com/renfe-visor/flotaLD.json',
-    freshFor: 20,
+    freshFor: 4,
+    moving: true,
     trim(body) {
       const { all, list } = rows(body, 'trenes');
       return { at: all.fechaActualizacion ?? null, trains: list.filter((t) => inArea(t.latitud, t.longitud)).map((t) => pick(t, LONG_DISTANCE)) };
@@ -180,11 +186,13 @@ export function createHandler(fetch: Fetch, now: () => number = Date.now): (requ
     }
     try {
       const body = await entry.answer;
+      // What is left of its time, or the two caches in a row would double it.
+      const left = Math.max(1, Math.ceil(upstream.freshFor - (now() - entry.at) / 1000));
       return new Response(request.method === 'HEAD' ? null : body, {
         headers: {
           'content-type': 'application/json; charset=utf-8',
           'x-content-type-options': 'nosniff',
-          'cache-control': `public, max-age=0, s-maxage=${upstream.freshFor}, stale-while-revalidate=${upstream.freshFor * 2}`,
+          'cache-control': `public, max-age=0, s-maxage=${left}${upstream.moving ? '' : `, stale-while-revalidate=${upstream.freshFor * 2}`}`,
         },
       });
     } catch (error) {

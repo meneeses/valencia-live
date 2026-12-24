@@ -34,6 +34,8 @@ export const POLICY: SourcePolicy = {
 interface FeedSpec<T> {
   /** About as often as the provider publishes something new. */
   intervalMs: number;
+  /** For what moves: the exact rhythm of the first source, measured. */
+  beatMs?: number;
   /** In order of preference. */
   adapters: SourceAdapter<T>[];
 }
@@ -57,12 +59,13 @@ export const createSpecs = ({ api, timetables, loadNetwork }: SpecOptions): { [I
   air: { intervalMs: 600_000, adapters: [airFromCity(), airFromOpenMeteo()] },
   weather: { intervalMs: 600_000, adapters: [weatherFromCity(), weatherFromOpenMeteo()] },
   parking: { intervalMs: 120_000, adapters: [parkingFromCity()] },
-  buses: { intervalMs: 20_000, adapters: [busesFromEmt(loadNetwork)] },
+  buses: { intervalMs: 20_000, beatMs: 30_000, adapters: [busesFromEmt(loadNetwork)] },
   trains: {
     intervalMs: 30_000,
+    beatMs: 20_000,
     adapters: [...(api ? [trainsFromRenfe(api, loadNetwork), trainsFromGtfs(api, loadNetwork)] : []), trainsFromTimetable(timetables.trains, loadNetwork)],
   },
-  longDistance: { intervalMs: 30_000, adapters: api ? [longDistanceFromRenfe(api, loadNetwork)] : [] },
+  longDistance: { intervalMs: 30_000, beatMs: 15_000, adapters: api ? [longDistanceFromRenfe(api, loadNetwork)] : [] },
   metro: { intervalMs: 120_000, adapters: [metroFromTimetable(timetables.metro, loadNetwork)] },
   warnings: { intervalMs: 900_000, adapters: api ? [warningsFromAemet(api)] : [] },
   notices: { intervalMs: 300_000, adapters: api ? [noticesFromRenfe(api, loadNetwork)] : [] },
@@ -101,6 +104,7 @@ export function createCity(deps: { fetch: Fetch; store: ReadingStore; loadSnapsh
       id,
       sources: list,
       intervalMs: spec.intervalMs,
+      ...(spec.beatMs && { beatMs: spec.beatMs }),
       store: deps.store,
       loadSnapshot: async () => {
         const saved = (await deps.loadSnapshot())[id];

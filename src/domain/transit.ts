@@ -43,8 +43,12 @@ export interface Run {
   keys: [time: number, distance: number][];
 }
 
-/** A fix says where a vehicle was. It is carried on for this long, then it waits for news. */
-export const CARRY_ON_MS = 25_000;
+/**
+ * A fix says where a vehicle was. It is carried on at full speed for this long and then slows down,
+ * so that it never gets further than twice this. Measured on real buses, going on for longer brings
+ * them no closer to where they are seen next.
+ */
+export const CARRY_ON_MS = 15_000;
 /** After this long without news it is taken off the map. */
 export const FORGET_MS = 4 * 60_000;
 
@@ -52,7 +56,9 @@ export const FORGET_MS = 4 * 60_000;
 export function distanceAt(motion: Fix | Run, now: number): number | null {
   if (motion.kind === 'run') return runDistance(motion, now);
   if (!motion.track || now - motion.at > FORGET_MS) return null;
-  const seconds = Math.min(CARRY_ON_MS, Math.max(0, now - motion.at)) / 1000;
+  const since = Math.max(0, now - motion.at);
+  const over = Math.max(0, since - CARRY_ON_MS);
+  const seconds = (since - over + CARRY_ON_MS * (1 - Math.exp(-over / CARRY_ON_MS))) / 1000;
   const distance = motion.track.distance + (motion.speed ?? 0) * seconds;
   return motion.until === null ? distance : Math.min(distance, Math.max(motion.until, motion.track.distance));
 }

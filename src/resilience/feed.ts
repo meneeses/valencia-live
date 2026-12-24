@@ -27,10 +27,21 @@ export interface FeedOptions<T> {
   /** In order of preference. The first one that answers wins. */
   sources: Source<T>[];
   intervalMs: number;
+  /** Set for what moves: the first source publishes as regularly as a clock, this often. */
+  beatMs?: number;
   store: ReadingStore;
   /** Last resort for a first visit during a total outage. */
   loadSnapshot: () => Promise<StoredReading<T>>;
 }
+
+/** While the next publication is due, or its rhythm is not known yet, the source is asked this often. */
+const RECHECK_MS = 3_000;
+/** Asked this much before the expected moment, or a source that gains a little on us would be heard later each time. */
+const LEAD_MS = 1_000;
+/** After so many beats without anything new, there is no rhythm to follow. One that is skipped now and then is normal. */
+const SILENT_BEATS = 2.5;
+/** Whoever has not asked for this many beats, as in a hidden tab, may have lost the rhythm. */
+const DEAF_BEATS = 1.5;
 
 /**
  * One kind of data, whoever supplies it. Stale-while-revalidate: a stored reading is shown at
@@ -44,6 +55,11 @@ export class Feed<T> {
   #current: Promise<void> | null = null;
   /** Position of the source that answered last; the list's length when none did. */
   #servedBy = 0;
+  /** When this device saw something new for the last time, and when it last asked. Its own clock, so a wrong one does no harm. */
+  #changedAt = -Infinity;
+  #askedAt = -Infinity;
+  /** True once that moment is known to be close to the publication itself. */
+  #inStep = false;
 
   constructor(options: FeedOptions<T>) {
     this.id = options.id;
@@ -81,7 +97,8 @@ export class Feed<T> {
   /**
    * Healthy: the normal interval. When a better source than the current one is broken: as soon
    * as its breaker allows a probe, so the feed returns to its first choice by itself. A broken
-   * source further down the list changes nothing, because nobody is asking it.
+   * source further down the list changes nothing, because nobody is asking it. A source with a
+   * beat is asked just when it publishes: fresher than asking more often, with fewer requests.
    */
   nextRefreshIn(): number {
     const waits = this.#options.sources
@@ -89,7 +106,27 @@ export class Feed<T> {
       .map((source) => source.health.retryAt)
       .filter((retryAt) => retryAt !== null)
       .map((retryAt) => Math.max(0, retryAt - Date.now()));
-    return Math.min(this.#options.intervalMs, ...waits);
+    return Math.min(this.#untilNextBeat() ?? this.#options.intervalMs, ...waits);
+  }
+
+  #untilNextBeat(): number | null {
+    const { beatMs } = this.#options;
+    if (!beatMs || this.#servedBy !== 0 || this.#state.reading?.observedAt == null) return null;
+    const quiet = Date.now() - this.#changedAt;
+    if (quiet > beatMs * SILENT_BEATS) return null;
+    return this.#inStep ? Math.max(RECHECK_MS, beatMs - LEAD_MS - quiet) : RECHECK_MS;
+  }
+
+  #listenForBeat(isNew: boolean): void {
+    const { beatMs } = this.#options;
+    if (!beatMs) return;
+    const now = Date.now();
+    const sinceAsked = now - this.#askedAt;
+    this.#askedAt = now;
+    if (isNew) {
+      this.#inStep = sinceAsked < RECHECK_MS * 2 || (this.#inStep && sinceAsked < beatMs * DEAF_BEATS);
+      this.#changedAt = now;
+    } else if (now - this.#changedAt > beatMs * SILENT_BEATS) this.#inStep = false;
   }
 
   async #refresh(): Promise<void> {
@@ -99,6 +136,7 @@ export class Feed<T> {
         const { data, observedAt } = await source.read();
         const reading = { data, observedAt, sourceId: source.id, fetchedAt: Date.now() };
         this.#servedBy = index;
+        this.#listenForBeat(index === 0 && observedAt !== this.#state.reading?.observedAt);
         this.#options.store.set(this.id, reading);
         this.#update({ reading: { ...reading, origin: 'live' }, onFallback: index > 0, refreshing: false });
         return;

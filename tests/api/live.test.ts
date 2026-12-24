@@ -37,16 +37,23 @@ describe('the proxy', () => {
 
   it('lets the hosting share the answer for a few seconds', async () => {
     const response = await setup().handle(ask('?feed=cercanias'));
-    expect(response.headers.get('cache-control')).toBe('public, max-age=0, s-maxage=20, stale-while-revalidate=40');
+    expect(response.headers.get('cache-control')).toBe('public, max-age=0, s-maxage=4');
+  });
+
+  it('never keeps a position for longer than its time, however many caches it passes', async () => {
+    const { handle } = setup();
+    await handle(ask('?feed=cercanias'));
+    now += 3_000;
+    expect((await handle(ask('?feed=cercanias'))).headers.get('cache-control')).toBe('public, max-age=0, s-maxage=1');
   });
 
   it('asks upstream once for simultaneous and for repeated visitors', async () => {
     const { handle, upstream } = setup();
     await Promise.all([handle(ask('?feed=cercanias')), handle(ask('?feed=cercanias'))]);
-    now += 10_000;
+    now += 3_000;
     await handle(ask('?feed=cercanias'));
     expect(upstream).toHaveBeenCalledTimes(1);
-    now += 11_000;
+    now += 2_000;
     await handle(ask('?feed=cercanias'));
     expect(upstream).toHaveBeenCalledTimes(2);
   });

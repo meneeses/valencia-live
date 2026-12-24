@@ -53,9 +53,13 @@ describe('BusFleet', () => {
 describe('carrying a fix on', () => {
   const fix = (extra: Partial<Fix> = {}): Fix => ({ kind: 'fix', lon: 0, lat: 0, at: 0, track: { id: 't', distance: 100 }, speed: 10, until: null, ...extra });
 
-  it('goes on at the last speed for a moment, then waits', () => {
+  it('goes on at the last speed for a moment, then slows down and waits', () => {
     expect(distanceAt(fix(), 10_000)).toBe(200);
-    expect(distanceAt(fix(), 60_000)).toBe(350);
+    const [soon, later, muchLater] = [20_000, 60_000, 180_000].map((at) => distanceAt(fix(), at)!);
+    expect(soon! - 250).toBeGreaterThan(30);
+    expect(soon! - 250).toBeLessThan(50);
+    expect(later).toBeGreaterThan(soon!);
+    expect(muchLater).toBeCloseTo(400, 0);
   });
 
   it('never runs past the next stop', () => {

@@ -7,7 +7,7 @@ import type { Copy } from './i18n.ts';
 import { clock } from './SourcesPanel.tsx';
 import { Icon } from './Icon.tsx';
 
-const ASK_EVERY_MS = 15_000;
+const ASK_EVERY_MS = 10_000;
 /** Older than this it says nothing about where a bus is. */
 const STALE_MS = 90_000;
 const NOTHING: Reported[] = [];

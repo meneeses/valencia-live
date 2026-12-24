@@ -48,7 +48,9 @@ npm run build        # static files in dist/, plus the function in api/
 | Long distance | Renfe's live map | Live |
 | Metro and tram | Metrovalencia's official timetable | Timetable, always: tinted with the colour of the line, never called live |
 
-A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 25 seconds at most and never past the next stop, then it waits. After four minutes of silence it goes away. The published timetables end, some after a few weeks (`npm run transit:check` says when); after that day the source fails with that reason instead of inventing trains. A weekly workflow [renews them](#renewing-the-timetables).
+A live vehicle is matched to the shape of its line and moves along it. Between two positions it goes on at its last known speed for 15 seconds, then it slows down and waits, never past the next stop. Going on for longer brought real buses no closer to where they were seen next.
+
+**Asked at the right moment.** EMT publishes every 30 seconds, Renfe every 15 to 20. The app listens for that beat and asks just after it, so a new position is on the map a few seconds after it is published. The proxy keeps positions for four seconds at most. After four minutes of silence it goes away. The published timetables end, some after a few weeks (`npm run transit:check` says when); after that day the source fails with that reason instead of inventing trains. A weekly workflow [renews them](#renewing-the-timetables).
 
 ## Finding your way
 
